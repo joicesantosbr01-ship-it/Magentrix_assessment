@@ -299,6 +299,27 @@
   }
 }
 
+/* The ticket panel slides in from the right while the page behind dims. */
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity 200ms ease-out;
+}
+
+.drawer-enter-active .drawer-panel,
+.drawer-leave-active .drawer-panel {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+}
+
+.drawer-enter-from .drawer-panel,
+.drawer-leave-to .drawer-panel {
+  transform: translateX(100%);
+}
+
 /* The copy of a ticket that follows the pointer: lifted off the desk and slightly tilted. */
 .drag-preview {
   transform: rotate(2deg);

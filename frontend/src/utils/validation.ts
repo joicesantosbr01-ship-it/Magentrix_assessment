@@ -120,3 +120,17 @@ export function validateSprintDates(start: string, end: string, required = false
   if (required && !end) return { endDate: SPRINT_MESSAGES.endDate }
   return start && end && end <= start ? { endDate: SPRINT_MESSAGES.endDate } : {}
 }
+
+// ---------------------------------------------------------------- labels
+
+export const MAX_LABELS = 5
+export const MAX_LABEL_LENGTH = 24
+
+/**
+ * A label as the API stores it: lower case, spaces as hyphens. Returns null when it cannot be a label
+ * (too long, or characters other than letters, digits and hyphens).
+ */
+export function normalizeLabel(value: string): string | null {
+  const label = value.trim().toLowerCase().split(/\s+/).filter(Boolean).join('-')
+  return label.length <= MAX_LABEL_LENGTH && /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u.test(label) ? label : null
+}

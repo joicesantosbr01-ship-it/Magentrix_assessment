@@ -58,7 +58,7 @@ const STATE_TAGS = {
             {{ sprint.state }}
           </span>
           <span class="text-ink-muted tabular-nums">
-            {{ total }} {{ total === 1 ? 'ticket' : 'tickets' }}<template v-if="sprint && sprint.state !== 'Planned'">, {{ sprint.done }} done</template>
+            {{ total }} {{ total === 1 ? 'ticket' : 'tickets' }}<template v-if="sprint && sprint.state !== 'Planned'">, {{ sprint.done }} done</template><template v-if="sprint && sprint.totalPoints > 0"> · {{ sprint.totalPoints }} {{ sprint.totalPoints === 1 ? 'point' : 'points' }}</template>
           </span>
           <span v-if="sprint && (sprint.startDate || sprint.endDate)" class="text-ink-muted">{{ formatSprintDates(sprint) }}</span>
           <span v-if="timing" :class="['font-semibold', timing.overdue ? 'text-high-fg' : 'text-ink']">{{ timing.label }}</span>

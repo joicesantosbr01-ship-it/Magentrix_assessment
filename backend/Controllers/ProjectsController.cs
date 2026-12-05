@@ -30,6 +30,12 @@ public sealed class ProjectsController(IProjectService projects, ISprintService 
         return CreatedAtAction(nameof(Get), new { key = project.Key }, project);
     }
 
+    /// <summary>The labels used by the project's tickets, alphabetically.</summary>
+    [HttpGet("{key}/labels")]
+    [ProducesResponseType<IReadOnlyList<string>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<string>> Labels(string key, CancellationToken ct) => projects.LabelsAsync(key, ct);
+
     /// <summary>A project's sprints: active first, then planned, then completed (latest first).</summary>
     [HttpGet("{key}/sprints")]
     [ProducesResponseType<IReadOnlyList<SprintResponse>>(StatusCodes.Status200OK)]

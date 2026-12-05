@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, useId, useTemplateRef } from 'vue'
 import AssigneeChip from '@/components/tickets/AssigneeChip.vue'
+import AttachmentCount from '@/components/tickets/AttachmentCount.vue'
+import LabelChips from '@/components/tickets/LabelChips.vue'
 import MoveToMenu from '@/components/tickets/MoveToMenu.vue'
+import PointsChip from '@/components/tickets/PointsChip.vue'
 import ResponseBadge from '@/components/tickets/ResponseBadge.vue'
 import TicketStub from '@/components/tickets/TicketStub.vue'
+import TypeBadge from '@/components/tickets/TypeBadge.vue'
 import UnreviewedTag from '@/components/tickets/UnreviewedTag.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useDraggableTicket } from '@/composables/useTicketDrag'
+import { useTicketLink } from '@/composables/useTicketLink'
 import { TICKET_STATUSES, type Ticket, type TicketStatus } from '@/types/ticket'
 import { STATUS_LABELS } from '@/utils/labels'
 
@@ -27,6 +32,7 @@ const emit = defineEmits<{
   delete: []
 }>()
 
+const ticketLink = useTicketLink()
 const card = useTemplateRef<HTMLElement>('card')
 const hintId = useId()
 const { isDragging } = useDraggableTicket(card, () => ticket.id, () => !saving)
@@ -66,7 +72,7 @@ function onKeydown(event: KeyboardEvent) {
         <div class="flex flex-col gap-2">
           <div class="flex flex-col gap-0.5">
             <RouterLink
-              :to="{ name: 'ticket-detail', params: { id: ticket.id } }"
+              :to="ticketLink(ticket)"
               draggable="false"
               class="line-clamp-3 leading-snug font-semibold text-ink no-underline hover:text-brand-700 hover:underline"
             >
@@ -75,11 +81,15 @@ function onKeydown(event: KeyboardEvent) {
             <span class="truncate text-sm text-ink-muted">{{ ticket.customerName }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <TypeBadge :type="ticket.type" />
             <ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" />
             <UnreviewedTag v-if="ticket.isUnreviewed" />
           </div>
+          <LabelChips v-if="ticket.labels.length" :labels="ticket.labels" :max="3" />
           <div class="flex items-center gap-1.5">
             <AssigneeChip :name="ticket.assignee" compact />
+            <PointsChip :points="ticket.storyPoints" />
+            <AttachmentCount :count="ticket.attachmentCount" />
             <span class="ml-auto" />
             <MoveToMenu :options="moveOptions" :label="`Move ${ticket.key} to`" :disabled="saving" @move="emit('move', $event)" />
             <button

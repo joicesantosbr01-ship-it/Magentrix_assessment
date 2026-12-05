@@ -4,11 +4,14 @@ import StatusBadge from '@/components/tickets/StatusBadge.vue'
 import TicketStub from '@/components/tickets/TicketStub.vue'
 import { isAbortError } from '@/api/client'
 import { ticketsApi } from '@/api/tickets'
+import { useTicketLink } from '@/composables/useTicketLink'
 import type { Ticket } from '@/types/ticket'
 import { formatDate } from '@/utils/format'
 
 /** Other tickets from the same customer in this project, found by searching their email. */
 const { ticketId, email, projectKey } = defineProps<{ ticketId: number; email: string; projectKey: string }>()
+
+const ticketLink = useTicketLink()
 
 const related = shallowRef<Ticket[]>([])
 const state = shallowRef<'loading' | 'ready' | 'error'>('loading')
@@ -40,7 +43,7 @@ onScopeDispose(() => controller?.abort())
     <ul v-else class="flex flex-col gap-1">
       <li v-for="t in related" :key="t.id">
         <RouterLink
-          :to="{ name: 'ticket-detail', params: { id: t.id } }"
+          :to="ticketLink(t)"
           class="flex items-center gap-2.5 rounded-(--radius-control) py-1.5 text-sm no-underline hover:bg-lane"
         >
           <TicketStub :ticket-key="t.key" :priority="t.priority" size="row" />

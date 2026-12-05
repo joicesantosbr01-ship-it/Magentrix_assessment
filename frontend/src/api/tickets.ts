@@ -1,6 +1,7 @@
 import { http, type RequestOptions } from './client'
 import type {
   ActivityItem,
+  Attachment,
   CreateTicketInput,
   PagedResult,
   Ticket,
@@ -16,6 +17,8 @@ export function toSearchParams(query: Partial<TicketListQuery>): URLSearchParams
   if (query.sprint) params.set('sprint', query.sprint)
   query.status?.forEach((s) => params.append('status', s))
   query.priority?.forEach((p) => params.append('priority', p))
+  query.type?.forEach((t) => params.append('type', t))
+  if (query.label) params.set('label', query.label)
   if (query.assignee) params.set('assignee', query.assignee)
   if (query.view) params.set('view', query.view)
   if (query.search?.trim()) params.set('search', query.search.trim())
@@ -39,4 +42,13 @@ export const ticketsApi = {
   comments: (id: number, options?: RequestOptions) => http.get<TicketComment[]>(`/tickets/${id}/comments`, options),
   addComment: (id: number, text: string) => http.post<TicketComment>(`/tickets/${id}/comments`, { text }),
   activity: (id: number, options?: RequestOptions) => http.get<ActivityItem[]>(`/tickets/${id}/activity`, options),
+  attachments: (id: number, options?: RequestOptions) => http.get<Attachment[]>(`/tickets/${id}/attachments`, options),
+  addAttachment(id: number, file: File) {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return http.upload<Attachment>(`/tickets/${id}/attachments`, form)
+  },
+  deleteAttachment: (id: number, attachmentId: number) => http.delete(`/tickets/${id}/attachments/${attachmentId}`),
+  /** Where the file itself is served; used for download links and image previews. */
+  attachmentUrl: (id: number, attachmentId: number) => `/api/tickets/${id}/attachments/${attachmentId}`,
 }

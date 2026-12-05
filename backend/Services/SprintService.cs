@@ -14,6 +14,7 @@ public interface ISprintService
     Task<SprintResponse> StartAsync(int id, StartSprintRequest request, CancellationToken ct);
     Task<CompleteSprintResponse> CompleteAsync(int id, CompleteSprintRequest request, CancellationToken ct);
     Task DeleteAsync(int id, CancellationToken ct);
+    Task<SprintBurndownResponse> BurndownAsync(int id, CancellationToken ct);
 }
 
 /// <summary>
@@ -192,6 +193,59 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task<SprintBurndownResponse> BurndownAsync(int id, CancellationToken ct)
+    {
+        var sprint = await db.Sprints.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct)
+            ?? throw new NotFoundException($"Sprint {id} was not found.");
+        if (sprint.State == SprintState.Planned || sprint.StartDate is not { } start || sprint.EndDate is not { } end)
+        {
+            throw new ConflictException($"{sprint.Name} has not been started, so it has no progress yet.", RuleTitle);
+        }
+
+        var tickets = await db.Tickets.AsNoTracking()
+            .Where(t => t.SprintId == id)
+            .Select(t => new
+            {
+                t.StoryPoints,
+                Moves = t.Events.Where(e => e.Field == TicketFields.Status)
+                    .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)
+                    .Select(e => new { e.CreatedAt, e.ToValue })
+                    .ToList(),
+            })
+            .ToListAsync(ct);
+
+        var now = Now;
+        var sprintStart = start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var length = end.DayNumber - start.DayNumber + 1;
+        var days = new List<BurndownDay>(length + 1);
+
+        for (var day = 0; day <= length; day++)
+        {
+            var boundary = sprintStart.AddDays(day);
+            var date = start.AddDays(Math.Max(0, day - 1));
+
+            // A day that has not begun has no value yet; the running day shows where things stand now.
+            if (day > 0 && boundary.AddDays(-1) > now || day == 0 && boundary > now)
+            {
+                days.Add(new BurndownDay(day, date, null, null));
+                continue;
+            }
+
+            var at = boundary < now ? boundary : now;
+            var open = tickets.Where(t =>
+            {
+                // The ticket's status at that moment: its last move up to then, or Open before any move.
+                var last = t.Moves.LastOrDefault(m => m.CreatedAt <= at);
+                return last is null || last.ToValue is not (nameof(TicketStatus.Resolved) or nameof(TicketStatus.Closed));
+            }).ToList();
+            days.Add(new BurndownDay(day, date, open.Sum(t => t.StoryPoints ?? 0), open.Count));
+        }
+
+        return new SprintBurndownResponse(
+            sprint.Id, sprint.Name, start, end,
+            tickets.Count, tickets.Sum(t => t.StoryPoints ?? 0), tickets.Count(t => t.StoryPoints is null), days);
+    }
+
     /// <summary>A bulk move is still a change to each ticket: it is recorded and bumps the version like any other.</summary>
     private void MoveTicket(Ticket ticket, string fromName, Sprint? target, DateTime now)
     {
@@ -226,6 +280,8 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
             s.State,
             s.Tickets.Count(),
             s.Tickets.Count(t => t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed),
+            s.Tickets.Sum(t => t.StoryPoints ?? 0),
+            s.Tickets.Where(t => t.Status == TicketStatus.Resolved || t.Status == TicketStatus.Closed).Sum(t => t.StoryPoints ?? 0),
             s.CreatedAt,
             s.CompletedAt));
 

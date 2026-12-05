@@ -37,6 +37,16 @@ public sealed class SprintsController(ISprintService sprints) : ControllerBase
     public Task<CompleteSprintResponse> Complete(int id, CompleteSprintRequest? request, CancellationToken ct) =>
         sprints.CompleteAsync(id, request ?? new CompleteSprintRequest(), ct);
 
+    /// <summary>
+    /// Remaining story points and tickets for each day of a started sprint, for the burndown chart.
+    /// 409 when the sprint is still planned.
+    /// </summary>
+    [HttpGet("burndown")]
+    [ProducesResponseType<SprintBurndownResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<SprintBurndownResponse> Burndown(int id, CancellationToken ct) => sprints.BurndownAsync(id, ct);
+
     /// <summary>Deletes a planned sprint; its tickets return to the backlog.</summary>
     [HttpDelete]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

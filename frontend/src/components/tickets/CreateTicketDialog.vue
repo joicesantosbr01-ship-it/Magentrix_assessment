@@ -3,6 +3,8 @@ import { computed, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseDialog from '@/components/ui/BaseDialog.vue'
 import TicketForm, { type SubmitOutcome, type TicketFormValues } from './TicketForm.vue'
+import { useTicketLink } from '@/composables/useTicketLink'
+import { useLabelsStore } from '@/stores/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useSprintsStore } from '@/stores/sprints'
 import { useTeamStore } from '@/stores/team'
@@ -18,6 +20,8 @@ const open = defineModel<boolean>('open', { required: true })
 const { defaultToActiveSprint = false } = defineProps<{ defaultToActiveSprint?: boolean }>()
 
 const router = useRouter()
+const ticketLink = useTicketLink()
+const labels = useLabelsStore()
 const projects = useProjectsStore()
 const sprints = useSprintsStore()
 const tickets = useTicketsStore()
@@ -25,7 +29,7 @@ const toasts = useToastStore()
 const team = useTeamStore()
 void team.load()
 
-const EMPTY: TicketFormValues = { title: '', description: '', customerName: '', customerEmail: '', priority: 'Medium', assignee: '' }
+const EMPTY: TicketFormValues = { title: '', description: '', customerName: '', customerEmail: '', priority: 'Medium', assignee: '', storyPoints: '', type: 'Question', labels: [] }
 
 const activeSprint = computed(() => sprints.active)
 const addToSprint = shallowRef(false)
@@ -44,6 +48,9 @@ async function create(values: TicketFormValues): Promise<SubmitOutcome> {
     customerEmail: values.customerEmail.trim(),
     priority: values.priority,
     assignee: values.assignee || null,
+    storyPoints: values.storyPoints ? Number(values.storyPoints) : null,
+    type: values.type,
+    labels: values.labels,
     projectKey,
     sprintId: sprint?.id ?? null,
   })
@@ -51,7 +58,7 @@ async function create(values: TicketFormValues): Promise<SubmitOutcome> {
     open.value = false
     const { id, key } = result.ticket
     toasts.success(sprint ? `${key} created in ${sprint.name}` : `${key} created in the backlog`, {
-      action: { label: 'View', run: () => void router.push({ name: 'ticket-detail', params: { id } }) },
+      action: { label: 'View', run: () => void router.push(ticketLink({ id, projectKey })) },
     })
     return { ok: true }
   }
@@ -66,7 +73,7 @@ async function create(values: TicketFormValues): Promise<SubmitOutcome> {
 <template>
   <BaseDialog v-model:open="open" :title="`New ${projects.current?.name ?? ''} ticket`" size="lg">
     <!-- v-if remounts the form so each opening starts empty -->
-    <TicketForm v-if="open" mode="create" :initial="EMPTY" :team="team.members" :submit="create" submit-label="Create ticket" @cancel="open = false">
+    <TicketForm v-if="open" mode="create" :initial="EMPTY" :team="team.members" :label-suggestions="projects.currentKey ? labels.forProject(projects.currentKey) : []" :submit="create" submit-label="Create ticket" @cancel="open = false">
       <label v-if="activeSprint" class="flex items-center gap-2.5 text-ink-soft">
         <input v-model="addToSprint" type="checkbox" class="size-4 accent-brand-700" />
         Add to the active sprint ({{ activeSprint.name }})

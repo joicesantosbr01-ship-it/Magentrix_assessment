@@ -85,4 +85,5 @@
 ## 12. Documentation
 
 - [x] 12.1 Update README.md: projects, sprints, backlog and board in "What it does"; the new endpoints and parameters in the API table; the database reset note; assumptions (one active sprint, done = Resolved or Closed, keys use the global number, card order not saved); design decisions (Ticket stock, fonts, drag-and-drop library, complete-sprint as one server operation); "What I'd improve" (ranking, per-project numbering, migrations, burndown, aggregate board endpoint)
+- [x] 12.3 Follow-ups after review: ticket side panel (`?ticket=`), story points on tickets and sprints, ticket type and labels with filters, file attachments, sprint burndown endpoint and chart on the board; README and specs updated
 - [ ] 12.2 Walk through every scenario in this change's eight specs against the running app and API and record any deviation as a fix or a README note (done for the sprint cycle, moves, drag and drop, projects and responsive layout; a stale-version move and a single failed column are covered by store tests, not yet by hand)

@@ -4,8 +4,9 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
-import { TICKET_PRIORITIES, type TicketPriority } from '@/types/ticket'
-import { PRIORITY_LABELS } from '@/utils/labels'
+import LabelsInput from './LabelsInput.vue'
+import { TICKET_PRIORITIES, TICKET_TYPES, type TicketPriority, type TicketType } from '@/types/ticket'
+import { PRIORITY_LABELS, TYPE_LABELS } from '@/utils/labels'
 import { LIMITS, hasErrors, validateTicket, type FieldErrors } from '@/utils/validation'
 
 export interface TicketFormValues {
@@ -16,6 +17,10 @@ export interface TicketFormValues {
   priority: TicketPriority
   /** '' = unassigned. */
   assignee: string
+  /** '' = not estimated. Only used when creating. */
+  storyPoints: string
+  type: TicketType
+  labels: string[]
 }
 
 export type TicketFormField = keyof TicketFormValues
@@ -27,6 +32,7 @@ const {
   initial,
   mode,
   team = [],
+  labelSuggestions = [],
   submit,
   submitLabel,
   autofocus = false,
@@ -35,6 +41,8 @@ const {
   /** Edit hides priority and assignee: those are changed from the details panel. */
   mode: 'create' | 'edit'
   team?: readonly string[]
+  /** Labels the project already uses, offered while typing. */
+  labelSuggestions?: readonly string[]
   submit: (values: TicketFormValues) => Promise<SubmitOutcome>
   submitLabel: string
   /** Focus the first field on mount (a dialog does this itself). */
@@ -50,6 +58,11 @@ const submitting = shallowRef(false)
 const form = useTemplateRef<HTMLFormElement>('form')
 
 const priorityOptions: SelectOption<TicketPriority>[] = TICKET_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))
+const typeOptions: SelectOption<TicketType>[] = TICKET_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))
+const pointOptions: SelectOption<string>[] = [
+  { value: '', label: 'Not estimated' },
+  ...[1, 2, 3, 5, 8, 13, 21].map((n) => ({ value: String(n), label: n === 1 ? '1 point' : `${n} points` })),
+]
 const assigneeOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: 'Unassigned' },
   ...team.map((name) => ({ value: name, label: name })),
@@ -142,7 +155,10 @@ async function onSubmit() {
     <div v-if="mode === 'create'" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <BaseSelect v-model="values.priority" label="Priority" :options="priorityOptions" :error="errors.priority" />
       <BaseSelect v-model="values.assignee" label="Assignee" :options="assigneeOptions" :error="errors.assignee" />
+      <BaseSelect v-model="values.type" label="Type" :options="typeOptions" :error="errors.type" />
+      <BaseSelect v-model="values.storyPoints" label="Story points" :options="pointOptions" :error="errors.storyPoints" />
     </div>
+    <LabelsInput v-if="mode === 'create'" v-model="values.labels" :suggestions="labelSuggestions" :error="errors.labels" />
     <slot />
     <div class="flex justify-end gap-2 pt-1">
       <BaseButton :disabled="submitting" @click="emit('cancel')">Cancel</BaseButton>

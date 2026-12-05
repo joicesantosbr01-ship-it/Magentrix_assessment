@@ -12,6 +12,7 @@ public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbCo
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Comment> Comments => Set<Comment>();
     public DbSet<TicketEvent> TicketEvents => Set<TicketEvent>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -54,11 +55,14 @@ public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbCo
                 .HasForeignKey(c => c.TicketId).OnDelete(DeleteBehavior.Cascade);
             ticket.HasMany(t => t.Events).WithOne(e => e.Ticket!)
                 .HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
+            ticket.HasMany(t => t.Attachments).WithOne(a => a.Ticket!)
+                .HasForeignKey(a => a.TicketId).OnDelete(DeleteBehavior.Cascade);
 
             ticket.HasIndex(t => new { t.ProjectId, t.Status });
             ticket.HasIndex(t => t.SprintId);
             ticket.HasIndex(t => t.Status);
             ticket.HasIndex(t => t.Priority);
+            ticket.HasIndex(t => new { t.ProjectId, t.Type });
             ticket.HasIndex(t => t.CreatedAt);
             ticket.HasIndex(t => t.ResponseDueAt);
         });
@@ -68,6 +72,14 @@ public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbCo
             comment.Property(c => c.Text).HasMaxLength(2000).IsRequired();
             comment.Property(c => c.Author).HasMaxLength(100).IsRequired();
             comment.HasIndex(c => new { c.TicketId, c.CreatedAt });
+        });
+
+        modelBuilder.Entity<Attachment>(attachment =>
+        {
+            attachment.Property(a => a.FileName).HasMaxLength(AttachmentRules.FileNameMax).IsRequired();
+            attachment.Property(a => a.ContentType).HasMaxLength(100).IsRequired();
+            attachment.Property(a => a.UploadedBy).HasMaxLength(100).IsRequired();
+            attachment.HasIndex(a => a.TicketId);
         });
 
         modelBuilder.Entity<TicketEvent>(ev =>

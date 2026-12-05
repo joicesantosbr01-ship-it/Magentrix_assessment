@@ -126,7 +126,7 @@ public class SeedDataTests
         var first = db.Tickets.Count();
         SeedData.EnsureSeeded(db, clock);
 
-        Assert.InRange(first, 50, 70);
+        Assert.InRange(first, 70, 90);
         Assert.Equal(first, db.Tickets.Count());
     }
 

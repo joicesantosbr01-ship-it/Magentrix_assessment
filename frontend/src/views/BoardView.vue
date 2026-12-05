@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import CompleteSprintDialog from '@/components/backlog/CompleteSprintDialog.vue'
+import SprintBurndown from '@/components/board/SprintBurndown.vue'
 import SprintHeader from '@/components/board/SprintHeader.vue'
 import TicketBoard from '@/components/board/TicketBoard.vue'
 import AssigneeQuickFilters from '@/components/tickets/AssigneeQuickFilters.vue'
@@ -106,6 +107,8 @@ const completing = shallowRef<Sprint | null>(null)
           <BaseButton variant="primary" icon="plus" @click="creating = true">New ticket</BaseButton>
         </template>
       </SprintHeader>
+
+      <SprintBurndown :sprint-id="sprint.id" />
 
       <div class="rule-top pt-4">
         <TicketFilters

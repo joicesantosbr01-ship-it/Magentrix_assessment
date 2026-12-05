@@ -23,6 +23,10 @@ export function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
     key: `SUP-${overrides.id ?? 1}`,
     sprintId: null,
     sprintName: null,
+    storyPoints: null,
+    type: 'Question',
+    labels: [],
+    attachmentCount: 0,
     ...overrides,
   }
 }

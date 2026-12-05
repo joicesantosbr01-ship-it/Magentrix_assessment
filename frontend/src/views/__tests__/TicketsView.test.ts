@@ -30,6 +30,8 @@ const activeSprint: Sprint = {
   id: 2,
   projectKey: 'SUP',
   name: 'Sprint 2',
+  totalPoints: 0,
+  donePoints: 0,
   goal: null,
   startDate: '2026-12-01',
   endDate: '2026-12-15',

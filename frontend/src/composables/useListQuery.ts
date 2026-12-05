@@ -5,6 +5,7 @@ import {
   TICKET_PRIORITIES,
   TICKET_SORTS,
   TICKET_STATUSES,
+  TICKET_TYPES,
   TICKET_VIEWS,
   type SortDirection,
   type TicketListQuery,
@@ -21,6 +22,8 @@ export const DEFAULT_LIST_QUERY: Readonly<TicketListQuery> = Object.freeze({
   sprint: null,
   status: [],
   priority: [],
+  type: [],
+  label: null,
   assignee: null,
   view: null,
   search: '',
@@ -63,11 +66,14 @@ function positiveInt(value: string | undefined, max = Number.MAX_SAFE_INTEGER): 
 export function parseListQuery(query: LocationQuery): TicketListQuery {
   const assignee = first(query.assignee)?.trim()
   const sprint = first(query.sprint)?.trim().toLowerCase()
+  const label = first(query.label)?.trim().toLowerCase()
   return {
     project: null,
     sprint: sprint && /^(active|none|[1-9]\d{0,8})$/.test(sprint) ? sprint : null,
     status: allOf(TICKET_STATUSES, query.status),
     priority: allOf(TICKET_PRIORITIES, query.priority),
+    type: allOf(TICKET_TYPES, query.type),
+    label: label && /^[\p{L}\p{N}][\p{L}\p{N}-]{0,23}$/u.test(label) ? label : null,
     assignee: assignee ? assignee.slice(0, 100) : null,
     view: oneOf(TICKET_VIEWS, first(query.view)) ?? null,
     search: (first(query.search) ?? '').trim().slice(0, MAX_SEARCH_LENGTH),
@@ -93,7 +99,7 @@ export function toRouteQuery(query: TicketListQuery): LocationQueryRaw {
 /** True when anything narrows the list (sort and paging don't count). */
 export function hasActiveFilters(query: TicketListQuery): boolean {
   return (
-    query.status.length > 0 || query.priority.length > 0 || !!query.assignee || !!query.view || !!query.search || !!query.sprint
+    query.status.length > 0 || query.priority.length > 0 || query.type.length > 0 || !!query.label || !!query.assignee || !!query.view || !!query.search || !!query.sprint
   )
 }
 

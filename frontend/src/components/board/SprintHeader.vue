@@ -41,6 +41,10 @@ const progress = computed(() => (sprint.total ? Math.round((sprint.done / sprint
             <span class="block h-full rounded-full bg-resolved-bar" :style="{ width: `${progress}%` }" />
           </dd>
         </div>
+        <div v-if="sprint.totalPoints > 0">
+          <dt class="sr-only">Story points</dt>
+          <dd class="tabular-nums">{{ sprint.donePoints }} of {{ sprint.totalPoints }} points</dd>
+        </div>
       </dl>
     </div>
     <div v-if="$slots.actions" class="flex flex-wrap gap-2">

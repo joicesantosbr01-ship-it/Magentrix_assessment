@@ -125,3 +125,18 @@ Starting, completing, creating or deleting a sprint, and moving tickets between 
 #### Scenario: Complete then open the board
 - **WHEN** the manager completes the active sprint and opens the Board
 - **THEN** the board shows "No active sprint" without reloading the page
+
+### Requirement: Sprint points and progress
+Each sprint SHALL report the story points of its tickets and of its done tickets; tickets without an estimate count as 0. For a started sprint, `GET /api/sprints/{id}/burndown` SHALL return the story points and tickets still open at the start of the sprint and at the end of each of its days, with no value for days that have not begun; the running day reports the current state. The board SHALL show this as a burndown chart against the even pace to zero, switchable between story points and tickets, and SHALL update it when a ticket changes without a page reload.
+
+#### Scenario: Resolving a ticket burns down the sprint
+- **WHEN** the manager moves a 5 point ticket of the active sprint to Resolved
+- **THEN** the chart's latest value drops by 5 points and the sprint header counts 5 more points done
+
+#### Scenario: Sprint without estimates
+- **WHEN** no ticket of the active sprint has an estimate
+- **THEN** the chart counts tickets instead of story points
+
+#### Scenario: Planned sprint
+- **WHEN** a client requests the burndown of a sprint that has not been started
+- **THEN** the API responds 409

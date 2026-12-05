@@ -12,6 +12,9 @@ public interface IProjectService
     Task<ProjectResponse> GetAsync(string key, CancellationToken ct);
     Task<ProjectResponse> CreateAsync(CreateProjectRequest request, CancellationToken ct);
 
+    /// <summary>Every label used by the project's tickets, alphabetically; what the label pickers suggest.</summary>
+    Task<IReadOnlyList<string>> LabelsAsync(string key, CancellationToken ct);
+
     /// <summary>Resolves a project named in a request body or query string; a missing or unknown key is a 400.</summary>
     Task<Project> RequireAsync(string? key, string field, CancellationToken ct);
 }
@@ -26,6 +29,22 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
         var normalized = NormalizeKey(key);
         return await ToResponse(db.Projects.AsNoTracking().Where(p => p.Key == normalized)).SingleOrDefaultAsync(ct)
             ?? throw new NotFoundException($"Project '{key}' was not found.");
+    }
+
+    public async Task<IReadOnlyList<string>> LabelsAsync(string key, CancellationToken ct)
+    {
+        var normalized = NormalizeKey(key);
+        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Key == normalized, ct)
+            ?? throw new NotFoundException($"Project '{key}' was not found.");
+
+        // Labels are a JSON array per ticket, which SQLite cannot flatten through EF, so the (short) lists
+        // of the labelled tickets are merged here.
+        var perTicket = await db.Tickets.AsNoTracking()
+            .Where(t => t.ProjectId == project.Id && t.Labels.Count > 0)
+            .Select(t => t.Labels)
+            .ToListAsync(ct);
+
+        return perTicket.SelectMany(labels => labels).Distinct().Order(StringComparer.Ordinal).ToList();
     }
 
     public async Task<ProjectResponse> CreateAsync(CreateProjectRequest request, CancellationToken ct)

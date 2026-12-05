@@ -2,6 +2,7 @@
 
 export type TicketStatus = 'Open' | 'InProgress' | 'Resolved' | 'Closed'
 export type TicketPriority = 'Low' | 'Medium' | 'High'
+export type TicketType = 'Question' | 'Bug' | 'Request' | 'Incident'
 export type ResponseState = 'OnTrack' | 'DueSoon' | 'Overdue' | 'Met' | 'Missed'
 export type TicketView = 'Unreviewed' | 'Overdue' | 'High' | 'Unassigned'
 export type TicketSort = 'Urgency' | 'Created' | 'Updated' | 'Priority' | 'Status'
@@ -9,6 +10,7 @@ export type SortDirection = 'Asc' | 'Desc'
 
 export const TICKET_STATUSES: readonly TicketStatus[] = ['Open', 'InProgress', 'Resolved', 'Closed']
 export const TICKET_PRIORITIES: readonly TicketPriority[] = ['High', 'Medium', 'Low']
+export const TICKET_TYPES: readonly TicketType[] = ['Question', 'Bug', 'Request', 'Incident']
 export const TICKET_VIEWS: readonly TicketView[] = ['Unreviewed', 'Overdue', 'High', 'Unassigned']
 export const TICKET_SORTS: readonly TicketSort[] = ['Urgency', 'Created', 'Updated', 'Priority', 'Status']
 
@@ -36,6 +38,12 @@ export interface Ticket {
   /** null = in the project's backlog. */
   sprintId: number | null
   sprintName: string | null
+  /** The estimate, 1 to 100; null = not estimated. */
+  storyPoints: number | null
+  type: TicketType
+  /** Lower case, sorted. */
+  labels: readonly string[]
+  attachmentCount: number
 }
 
 export interface PagedResult<T> {
@@ -55,9 +63,15 @@ export interface CreateTicketInput {
   projectKey: string
   /** A planned or active sprint of the project; left out = backlog. */
   sprintId?: number | null
+  storyPoints?: number | null
+  type?: TicketType
+  labels?: readonly string[]
 }
 
-/** Partial update: omitted fields stay unchanged. `assignee: ''` unassigns; `sprintId: 0` moves to the backlog. */
+/**
+ * Partial update: omitted fields stay unchanged. `assignee: ''` unassigns; `sprintId: 0` moves to the backlog;
+ * `storyPoints: 0` removes the estimate; `labels` is the complete new set (`[]` removes them all).
+ */
 export interface UpdateTicketInput {
   title?: string
   description?: string
@@ -67,6 +81,21 @@ export interface UpdateTicketInput {
   customerName?: string
   customerEmail?: string
   sprintId?: number
+  storyPoints?: number
+  type?: TicketType
+  labels?: readonly string[]
+}
+
+export interface Attachment {
+  id: number
+  ticketId: number
+  fileName: string
+  contentType: string
+  /** Bytes. */
+  size: number
+  isImage: boolean
+  uploadedBy: string
+  createdAt: string
 }
 
 export interface TicketComment {
@@ -96,6 +125,9 @@ export interface TicketListQuery {
   sprint: string | null
   status: readonly TicketStatus[]
   priority: readonly TicketPriority[]
+  type: readonly TicketType[]
+  /** Only tickets that carry this label. */
+  label: string | null
   /** A team member's name, or 'none' for unassigned. */
   assignee: string | null
   view: TicketView | null

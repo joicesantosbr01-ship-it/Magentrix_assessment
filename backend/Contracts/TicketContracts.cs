@@ -25,7 +25,13 @@ public sealed record TicketResponse(
     /// <summary>Project key + id, e.g. BILL-12. For display; the numeric id is what API paths use.</summary>
     string Key,
     int? SprintId,
-    string? SprintName);
+    string? SprintName,
+    /// <summary>The estimate; null when the ticket has not been estimated.</summary>
+    int? StoryPoints,
+    TicketType Type,
+    /// <summary>Lower case, sorted alphabetically.</summary>
+    IReadOnlyList<string> Labels,
+    int AttachmentCount);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
@@ -38,6 +44,9 @@ public static class TicketRules
     public const int CustomerNameMax = 100;
     public const int EmailMax = 254;
     public const int AssigneeMax = 100;
+    public const int StoryPointsMax = 100;
+    public const int LabelMax = 24;
+    public const int LabelsMax = 5;
 
     /// <summary>Requires a dot in the domain part: "jon@studiomoss" is rejected, unlike [EmailAddress].</summary>
     public const string EmailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
@@ -46,6 +55,8 @@ public static class TicketRules
     public const string DescriptionMessage = "Description is required (up to 5000 characters).";
     public const string CustomerNameMessage = "Customer name is required (up to 100 characters).";
     public const string EmailMessage = "Enter a valid email address.";
+    public const string LabelsMessage = "A ticket can have up to 5 labels of up to 24 letters, digits or hyphens each.";
+    public const string StoryPointsMessage = "Story points must be a whole number from 1 to 100.";
 }
 
 public sealed class CreateTicketRequest
@@ -81,11 +92,23 @@ public sealed class CreateTicketRequest
     /// <summary>Optional; must be a member of the support team when given.</summary>
     [StringLength(TicketRules.AssigneeMax)]
     public string? Assignee { get; init; }
+
+    /// <summary>Optional estimate, 1 to 100.</summary>
+    [Range(1, TicketRules.StoryPointsMax, ErrorMessage = TicketRules.StoryPointsMessage)]
+    public int? StoryPoints { get; init; }
+
+    /// <summary>Question when omitted.</summary>
+    [EnumDataType(typeof(TicketType))]
+    public TicketType? Type { get; init; }
+
+    /// <summary>Optional labels; they are trimmed, lower-cased and de-duplicated.</summary>
+    public List<string>? Labels { get; init; }
 }
 
 /// <summary>
 /// Partial update: a null property means "leave unchanged". To unassign, send an empty string for Assignee;
-/// to move the ticket to the backlog, send 0 for SprintId.
+/// to move the ticket to the backlog, send 0 for SprintId; to remove the estimate, send 0 for StoryPoints;
+/// to remove every label, send an empty Labels array.
 /// Version is the version the client last saw; a mismatch is rejected with 409.
 /// </summary>
 public sealed class UpdateTicketRequest
@@ -115,6 +138,16 @@ public sealed class UpdateTicketRequest
     /// <summary>A planned or active sprint of the ticket's project, or 0 for the backlog.</summary>
     [Range(0, int.MaxValue)]
     public int? SprintId { get; init; }
+
+    /// <summary>The estimate, 1 to 100, or 0 to remove it.</summary>
+    [Range(0, TicketRules.StoryPointsMax, ErrorMessage = TicketRules.StoryPointsMessage)]
+    public int? StoryPoints { get; init; }
+
+    [EnumDataType(typeof(TicketType))]
+    public TicketType? Type { get; init; }
+
+    /// <summary>The complete new set of labels (not a list of additions).</summary>
+    public List<string>? Labels { get; init; }
 
     [Required(ErrorMessage = "Version is required.")]
     public int? Version { get; init; }

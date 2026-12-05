@@ -188,6 +188,9 @@ export const useTicketsStore = defineStore('tickets', () => {
       ...before,
       ...changes,
       assignee: changes.assignee === undefined ? before.assignee : changes.assignee || null,
+      type: changes.type ?? before.type,
+      labels: changes.labels ?? before.labels,
+      storyPoints: changes.storyPoints === undefined ? before.storyPoints : changes.storyPoints || null,
       sprintId: changes.sprintId === undefined ? before.sprintId : changes.sprintId || null,
       ...options.optimistic,
     }

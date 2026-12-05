@@ -16,6 +16,7 @@ import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import { toSearchParams } from '@/api/tickets'
 import { useListQuery } from '@/composables/useListQuery'
 import { useDashboardStore } from '@/stores/dashboard'
+import { useLabelsStore } from '@/stores/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useSprintsStore } from '@/stores/sprints'
 import { useTeamStore } from '@/stores/team'
@@ -30,10 +31,16 @@ const tickets = useTicketsStore()
 const sprints = useSprintsStore()
 const team = useTeamStore()
 const list = useListQuery()
+const labels = useLabelsStore()
 void team.load()
 dashboard.ensureLoaded()
 
 const project = computed(() => projects.current)
+watch(
+  () => project.value?.key,
+  (key) => key && void labels.load(key),
+  { immediate: true },
+)
 const query = computed(() => ({ ...list.query.value, project: project.value?.key ?? null }))
 
 // Refetch only when the request would actually differ (not on every route object change).
@@ -135,6 +142,7 @@ const errorMessage = computed(() =>
         :search-text="list.searchText.value"
         :filters-active="list.filtersActive.value"
         :sprint-options="sprintOptions"
+        :label-options="project ? labels.forProject(project.key) : []"
         @search="list.setSearch"
         @change="list.update"
         @clear="list.clearAll"

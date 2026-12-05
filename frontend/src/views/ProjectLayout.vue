@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import TicketDrawer from '@/components/ticket-detail/TicketDrawer.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import { useOpenTicket } from '@/composables/useTicketLink'
 import { useProjectsStore } from '@/stores/projects'
 import { useSprintsStore } from '@/stores/sprints'
 import { useTicketsStore } from '@/stores/tickets'
@@ -9,6 +11,7 @@ import { useTicketsStore } from '@/stores/tickets'
 /**
  * Resolves the project in the URL and makes it the current one for every store, then shows the page.
  * The page is keyed by project, so switching project starts it fresh instead of showing the old rows.
+ * It also hosts the ticket side panel, so every project page opens tickets the same way.
  */
 const { projectKey } = defineProps<{ projectKey: string }>()
 
@@ -18,6 +21,9 @@ const tickets = useTicketsStore()
 void projects.load()
 
 const project = computed(() => projects.find(projectKey))
+
+// A ticket opened from the board, backlog or list slides in over the page (?ticket=12).
+const openTicket = useOpenTicket()
 
 watch(
   () => project.value?.key ?? null,
@@ -40,7 +46,10 @@ watch(
 </script>
 
 <template>
-  <RouterView v-if="project" :key="project.key" />
+  <template v-if="project">
+    <RouterView :key="project.key" />
+    <TicketDrawer :ticket-id="openTicket.id.value" @close="openTicket.close()" />
+  </template>
   <div v-else-if="projects.status === 'error'">
     <EmptyState tone="danger" icon="alertCircle" title="Couldn't load projects" message="The server can't be reached. Check that the API is running, then try again.">
       <BaseButton variant="primary" icon="refresh" @click="projects.load()">Try again</BaseButton>

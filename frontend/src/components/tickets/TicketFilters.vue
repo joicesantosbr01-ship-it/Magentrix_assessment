@@ -9,26 +9,30 @@ import { MAX_SEARCH_LENGTH, defaultSortDir } from '@/composables/useListQuery'
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
+  TICKET_TYPES,
   type SortDirection,
   type TicketListQuery,
   type TicketPriority,
   type TicketSort,
   type TicketStatus,
+  type TicketType,
 } from '@/types/ticket'
-import { PRIORITY_LABELS, STATUS_LABELS } from '@/utils/labels'
+import { PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '@/utils/labels'
 
 /**
- * Search, priority and (for the list) sprint, sort and status. The board uses the same bar without the
+ * Search, priority and (for the list) type, label, sprint, sort and status. The board uses the same bar without the
  * list-only controls: its columns are the statuses and its cards are always most urgent first.
  */
-const { query, searchText, filtersActive, sprintOptions, list = false } = defineProps<{
+const { query, searchText, filtersActive, sprintOptions, labelOptions = [], list = false } = defineProps<{
   query: TicketListQuery
   /** What is typed in the search box (it reaches `query.search` after a pause). */
   searchText: string
   filtersActive: boolean
   /** Sprints to offer in the sprint filter (list only). */
   sprintOptions?: readonly SelectOption<string>[]
-  /** Show the sprint filter, sort and status chips. */
+  /** The project's labels, for the label filter (list only). */
+  labelOptions?: readonly string[]
+  /** Show the type, label and sprint filters, sort and status chips. */
   list?: boolean
 }>()
 
@@ -60,6 +64,22 @@ const priorityOptions: SelectOption<TicketPriority | ''>[] = [
 const priority = computed<TicketPriority | ''>({
   get: () => (query.priority.length === 1 ? query.priority[0]! : ''),
   set: (value) => emit('change', { priority: value ? [value] : [] }),
+})
+
+const typeOptions: SelectOption<TicketType | ''>[] = [{ value: '', label: 'Any type' }, ...TICKET_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))]
+const type = computed<TicketType | ''>({
+  get: () => (query.type.length === 1 ? query.type[0]! : ''),
+  set: (value) => emit('change', { type: value ? [value] : [] }),
+})
+
+const labelChoices = computed<SelectOption<string>[]>(() => {
+  // A label from a shared URL stays selectable even if no ticket carries it any more.
+  const names = query.label && !labelOptions.includes(query.label) ? [...labelOptions, query.label] : labelOptions
+  return [{ value: '', label: 'Any label' }, ...names.map((l) => ({ value: l, label: l }))]
+})
+const label = computed<string>({
+  get: () => query.label ?? '',
+  set: (value) => emit('change', { label: value || null }),
 })
 
 const sprintChoices = computed<SelectOption<string>[]>(() => {
@@ -122,6 +142,12 @@ const sortOptions = computed(() =>
       </div>
       <div class="w-40">
         <BaseSelect v-model="priority" label="Priority" hide-label :options="priorityOptions" />
+      </div>
+      <div v-if="list" class="w-36">
+        <BaseSelect v-model="type" label="Type" hide-label :options="typeOptions" />
+      </div>
+      <div v-if="list" class="w-40">
+        <BaseSelect v-model="label" label="Label" hide-label :options="labelChoices" />
       </div>
       <div v-if="list" class="w-40">
         <BaseSelect v-model="sprint" label="Sprint" hide-label :options="sprintChoices" />

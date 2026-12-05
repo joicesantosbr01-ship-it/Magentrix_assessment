@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. On first start the API creates `backend/supportdesk.db` and fills it with three projects (Billing, Technical, Accounts), their sprints and about 60 realistic tickets. Billing and Technical have a running sprint, so their boards have cards; Accounts has only a planned sprint, so you can try the whole cycle there: plan, start, work the board, complete.
+Open http://localhost:5173. On first start the API creates `backend/supportdesk.db` and fills it with three projects (Billing, Technical, Accounts), their sprints and about 80 realistic tickets. Billing and Technical have a running sprint, so their boards have cards; Accounts has only a planned sprint, so you can try the whole cycle there: plan, start, work the board, complete.
 
 **Reset the data:** stop the API, delete `backend/supportdesk.db*`, and start it again. Seed data is generated relative to the current time, so "overdue", "due soon" and "5 days left" are always current after a reset. **If you ran an earlier version of this project, delete the database file once:** the schema gained projects and sprints, and there are no migrations (see "What I'd improve").
 
@@ -29,9 +29,9 @@ Open http://localhost:5173. On first start the API creates `backend/supportdesk.
 ### Tests and checks
 
 ```bash
-dotnet test                 # from the repo root: 133 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
+dotnet test                 # from the repo root: 164 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
 cd frontend
-npm test                    # 164 unit/component tests (Vitest + Vue Test Utils)
+npm test                    # 199 unit/component tests (Vitest + Vue Test Utils)
 npm run build               # type-checks with vue-tsc, then builds
 ```
 
@@ -41,7 +41,7 @@ npm run build               # type-checks with vue-tsc, then builds
 
 | Requirement | Where |
 |---|---|
-| Create, view, update, delete tickets | **New ticket** dialog; ticket page (edit title, description and customer; change status, priority, assignee, sprint); delete from the list, the board or the ticket page |
+| Create, view, update, delete tickets | **New ticket** dialog; ticket panel (edit title, description and customer; change status, priority, assignee, sprint); delete from the list, the board or the ticket page |
 | List with sorting by created date, priority, status | **Tickets** page of a project. Sort menu: most urgent, newest/oldest, recently updated, priority, status |
 | Filter by status, priority, text search | Status chips, priority and sprint menus, assignee quick filters, search box (title, description, customer name and email) |
 | Ticket detail with comments and history | Activity timeline with All / Comments / Changes tabs and a comment box |
@@ -62,6 +62,10 @@ The **Backlog** page lists the running sprint, the planned sprints and the backl
 - **Start sprint** asks for the dates (today and two weeks from today by default). It is unavailable, with the reason shown, while the sprint is empty or another sprint is running.
 - **Complete sprint** shows how many tickets are done and asks where the rest go: the backlog or a planned sprint. Done tickets stay in the sprint.
 - Completed sprints are listed, collapsed, with done/total.
+- **Type and labels:** every ticket is a Question, Bug, Request or Incident, and can carry up to five labels ("payments", "mobile"). Both are set when creating a ticket or from its details, show on cards and rows, and are recorded in the history. The label box suggests the labels the project already uses. The Tickets page filters by type and by label.
+- **Attachments:** a ticket can hold up to 10 files of up to 5 MB each (images, PDF, text, CSV, JSON, Word, Excel, ZIP). Add them with **Add files** or by dropping them on the ticket; images show a preview, every file downloads from its name, and removing one asks first. Cards and rows show a paperclip with the count, and adding or removing a file is in the ticket's history.
+- **Story points:** a ticket can be estimated (1, 2, 3, 5, 8, 13 or 21 points) when it is created or from its details. The estimate shows on cards and rows, each sprint adds up its points, and every change of estimate is in the ticket's history.
+- **Sprint progress:** the board has a burndown chart of the running sprint: points (or tickets) left at the end of each day against the even pace to zero, with a one-line summary such as "8 points behind the even pace". It updates when a ticket is moved, estimated or resolved.
 
 ### Board
 
@@ -102,7 +106,13 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 | DELETE | `/tickets/{id}` | 204 | 404 |
 | GET | `/tickets/{id}/comments` | 200 oldest first | 404 |
 | POST | `/tickets/{id}/comments` | 201 | 400, 404 |
+| GET | `/tickets/{id}/attachments` | 200 files without their content | 404 |
+| POST | `/tickets/{id}/attachments` | 201, multipart field `file` | 400 type, size or empty, 404, 409 already 10 files |
+| GET | `/tickets/{id}/attachments/{fileId}` | 200 the file, as a download | 404 |
+| DELETE | `/tickets/{id}/attachments/{fileId}` | 204 | 404 |
 | GET | `/tickets/{id}/activity` | 200 changes and comments merged | 404 |
+| GET | `/projects/{key}/labels` | 200 labels the project's tickets use | 404 |
+| GET | `/sprints/{id}/burndown` | 200 points and tickets left per day | 404, 409 sprint not started |
 | GET | `/dashboard/summary?project=KEY` | 200 counts and workload | 400 missing or unknown project |
 | GET | `/team` | 200 assignable team members | |
 | GET | `/health` | 200 | |
@@ -113,7 +123,8 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 |---|---|
 | `project` | A project key |
 | `sprint` | A sprint id, `active` for the running sprint, or `none` for the backlog |
-| `status`, `priority` | Repeatable, e.g. `?status=Open&status=InProgress` |
+| `status`, `priority`, `type` | Repeatable, e.g. `?status=Open&status=InProgress` |
+| `label` | One label; only tickets that carry it |
 | `assignee` | A team member's name, or `none` |
 | `view` | `Unreviewed`, `Overdue`, `High` or `Unassigned` |
 | `search` | Text, up to 200 characters |
@@ -121,7 +132,7 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 | `sortDir` | `Asc` or `Desc` |
 | `page`, `pageSize` | `pageSize` defaults to 25, maximum 100 |
 
-`POST /tickets` needs a `projectKey` and accepts a `sprintId`. `PATCH /tickets/{id}` is a partial update and must include the `version` the client last saw; `sprintId: 0` moves the ticket to the backlog, as `assignee: ""` unassigns it.
+`POST /tickets` needs a `projectKey` and accepts a `sprintId`, `type`, `labels` and `storyPoints`. `PATCH /tickets/{id}` is a partial update and must include the `version` the client last saw; `sprintId: 0` moves the ticket to the backlog, as `assignee: ""` unassigns it; `storyPoints: 0` removes the estimate and `labels` replaces the whole set.
 
 ## Project structure
 
@@ -168,6 +179,7 @@ openspec/         specs, and the proposal, design and task list of each change
 - **History is recorded where the change is made.** Each changed field gets an event with the old and new value, actor and time, including sprint moves done in bulk.
 - **Server-side filtering, sorting and paging,** so lists scale beyond what a browser should download. The default sort is urgency: overdue, then due soon, then the rest, each ordered by priority.
 - **State lives in the URL.** The project and page are the path; filters, search, sort and page are query parameters. A view can be bookmarked or shared and Back restores it. Stale responses are aborted or ignored, so an old search can't overwrite a newer one.
+- **A ticket opens in a side panel.** Clicking a ticket on the board, the backlog or the list slides its details in from the right, over the page, so the board keeps its place and filters. The open ticket is in the URL (`?ticket=12`), so the link can be shared and Back closes the panel. "Open full page" shows the same component on `/tickets/12`.
 - **One shared ticket cache (Pinia).** The board, the backlog, the list and the ticket page read the same ticket object; the board and sprint stores hold only ids. A change anywhere shows everywhere at once, and every move goes through the same `updateTicket`, which is optimistic, versioned and rolls back with an explanation.
 - **Drag and drop with Pragmatic drag and drop,** the library Jira's board uses. It ships behaviour only, no styles or components, so all styling is still Tailwind. It never moves DOM nodes: a drop reports "ticket X on list Y at position N" and the stores do the rest, which is why rollback is simple. One composable, `useTicketDrag`, is the only file that imports it. *Alternatives:* SortableJS (reorders the DOM behind Vue's back), hand-written pointer events (many edge cases).
 - **The same validation rules on both sides.** The API is authoritative; `validation.ts` mirrors the limits and messages for instant feedback, and server field errors are shown on the matching inputs.
@@ -211,7 +223,8 @@ The first version looked like any generated dashboard: a dark sidebar, four iden
 - **Saved ranking:** a rank column and a reorder endpoint, so the order of cards and backlog rows is kept. The stores already pass the drop position.
 - **Per-project ticket numbers** (`BILL-1`, `BILL-2`) with a counter per project.
 - **EF Core migrations** instead of `EnsureCreated`. This change is the proof: adding projects and sprints meant deleting the local database.
-- **Sprint reports:** story points, velocity and a burndown chart.
+- **File storage outside the database:** attachments are stored as rows in SQLite, which keeps a ticket and its files together and needs no setup. A real deployment would put the bytes in object storage, scan uploads for malware and serve them from a separate origin.
+- **Sprint reports:** velocity across sprints, and a burndown that records scope changes. Today's burndown counts the tickets and estimates the sprint has now, so a ticket added or re-estimated mid-sprint changes the earlier days too.
 - **One board endpoint** returning all four columns, instead of four list requests.
 - **Server-side soft delete with restore,** so Undo also works across tabs and after the browser closes.
 - **Real-time updates (SignalR):** push changes to other open boards instead of detecting conflicts only on save.

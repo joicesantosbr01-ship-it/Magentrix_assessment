@@ -1,9 +1,10 @@
 import { http, type RequestOptions } from './client'
-import type { CompleteSprintResult, CreateProjectInput, Project, Sprint, SprintInput } from '@/types/project'
+import type { CompleteSprintResult, CreateProjectInput, Project, Sprint, SprintBurndown, SprintInput } from '@/types/project'
 
 export const projectsApi = {
   list: (options?: RequestOptions) => http.get<Project[]>('/projects', options),
   create: (input: CreateProjectInput) => http.post<Project>('/projects', input),
+  labels: (projectKey: string, options?: RequestOptions) => http.get<string[]>(`/projects/${projectKey}/labels`, options),
 }
 
 export const sprintsApi = {
@@ -15,4 +16,5 @@ export const sprintsApi = {
   complete: (id: number, moveOpenToSprintId: number | null) =>
     http.post<CompleteSprintResult>(`/sprints/${id}/complete`, moveOpenToSprintId ? { moveOpenToSprintId } : {}),
   delete: (id: number) => http.delete(`/sprints/${id}`),
+  burndown: (id: number, options?: RequestOptions) => http.get<SprintBurndown>(`/sprints/${id}/burndown`, options),
 }

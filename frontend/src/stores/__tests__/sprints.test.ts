@@ -20,6 +20,8 @@ function makeSprint(overrides: Partial<Sprint> = {}): Sprint {
     endDate: null,
     state: 'Planned',
     total: 0,
+    totalPoints: 0,
+    donePoints: 0,
     done: 0,
     createdAt: '2026-12-01T09:00:00Z',
     completedAt: null,

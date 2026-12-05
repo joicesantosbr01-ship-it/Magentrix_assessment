@@ -4,7 +4,7 @@ using SupportDashboard.Api.Services;
 namespace SupportDashboard.Api.Data;
 
 /// <summary>
-/// Fills an empty database with three projects, their sprints and about 60 realistic tickets spread over
+/// Fills an empty database with three projects, their sprints and about 80 realistic tickets spread over
 /// the last two weeks.
 /// Dates are relative to "now", so whenever the app is started the dashboard has fresh unreviewed,
 /// overdue and due-soon work to show. A fixed random seed keeps the data the same between runs.
@@ -59,6 +59,30 @@ public static class SeedData
         ("Need invoices with our VAT number", "Our finance team needs past invoices reissued with our VAT number, which we added last month."),
         ("Mobile app logs me out constantly", "The iOS app logs me out every time I switch to another app and back."),
         ("Bulk edit changes the wrong records", "Selecting 20 records and changing their status also changed records on the next page."),
+
+        // Billing
+        ("Refund issued for the wrong amount", "I was promised a full refund of 240 EUR but only 120 EUR arrived on my card."),
+        ("Invoice sent to an old email address", "Invoices still go to a colleague who left. We changed the billing contact two months ago."),
+        ("Card declined at checkout when renewing", "Renewal fails with 'card declined' although the same card works everywhere else."),
+        ("Cannot downgrade to the monthly plan", "The Change plan page only offers upgrades. We want to move from annual to monthly."),
+        ("Charged for seats we removed", "We removed four users in November but the December bill still counts them."),
+
+        // Accounts
+        ("Login link expires too quickly", "The magic link in the email is already expired when I click it a minute later."),
+        ("SSO setup fails with our identity provider", "Saving the SAML metadata from Entra ID gives 'Invalid certificate'. The certificate is valid until 2028."),
+        ("Cannot remove a former employee's login", "A user who left last month still shows as active and the Remove button does nothing."),
+        ("Invite email goes to spam", "Every invite we send to our own domain lands in the spam folder."),
+        ("Password rules are not explained", "The form rejects my new password but does not say which rule it breaks."),
+
+        // Technical
+        ("Images do not load in the customer portal", "Product images show a broken icon in the portal since yesterday. They load fine in the admin."),
+        ("API rate limit reached too early", "We get 429 responses after about 200 requests per minute. Our contract says 1,000."),
+        ("Scheduled reports arrive twice", "The weekly summary is delivered two times, a few minutes apart, every Monday."),
+        ("Time zone wrong on exported timestamps", "Exports show UTC although the account is set to Europe/Berlin."),
+        ("Attachment preview shows a blank page", "Clicking a PDF attachment opens an empty preview. Downloading the file works."),
+        ("Filters reset after refreshing the page", "Any filter I set on the orders list is gone when the page reloads."),
+        ("Push notifications stopped on Android", "No push notifications since the last app update. They are enabled in the phone settings."),
+        ("Printing a record cuts off the last column", "The print view drops the Status column on A4 paper in portrait."),
     ];
 
     private static readonly string[] FirstReplies =
@@ -87,15 +111,21 @@ public static class SeedData
         var now = time.GetUtcNow().UtcDateTime;
         var builder = new HistoryBuilder(now);
 
-        var tickets = Showcase(builder).Concat(History(builder, new Random(20261205), count: 46)).ToList();
+        var tickets = Showcase(builder).Concat(History(builder, new Random(20261205), count: 66)).ToList();
 
         var billing = new Project { Key = "BILL", Name = "Billing", CreatedAt = now.AddDays(-60) };
         var technical = new Project { Key = "TECH", Name = "Technical", CreatedAt = now.AddDays(-60) };
         var accounts = new Project { Key = "ACCT", Name = "Accounts", CreatedAt = now.AddDays(-45) };
 
+        // Most tickets are estimated; a few are left without points, as in a real backlog.
+        var estimates = new Random(13);
+        int[] sizes = [1, 2, 2, 3, 3, 3, 5, 5, 8, 13];
         foreach (var ticket in tickets)
         {
             ticket.Project = ProjectFor(ticket.Title, billing, technical, accounts);
+            ticket.StoryPoints = estimates.NextDouble() < 0.12 ? null : sizes[estimates.Next(sizes.Length)];
+            ticket.Type = TypeFor(ticket.Title);
+            ticket.Labels = LabelsFor(ticket.Title);
         }
 
         PlanSprints(billing, tickets, now, running: true,
@@ -119,6 +149,41 @@ public static class SeedData
 
     private static readonly string[] AccountWords =
         ["password", "login", "sso", "two-factor", "two-step", "verification", "invite", "owner", "team member", "logs me out"];
+
+    private static TicketType TypeFor(string title)
+    {
+        var lower = title.ToLowerInvariant();
+        if (lower.StartsWith("request") || lower.StartsWith("need ") || lower.Contains("downgrade"))
+        {
+            return TicketType.Request;
+        }
+
+        if (lower.StartsWith("how do i") || lower.Contains("not explained"))
+        {
+            return TicketType.Question;
+        }
+
+        string[] outage = ["crash", "500", "flooding", "disconnected", "stopped", "slow", "logs me out", "rate limit"];
+        return outage.Any(lower.Contains) ? TicketType.Incident : TicketType.Bug;
+    }
+
+    private static readonly (string Label, string[] Words)[] LabelWords =
+    [
+        ("export", ["export", "csv", "excel", "report", "print"]),
+        ("invoicing", ["invoice", "vat"]),
+        ("payments", ["refund", "charged", "card", "discount", "checkout", "plan", "seat"]),
+        ("sign-in", ["login", "sso", "password", "two-", "verification", "logs me out"]),
+        ("mobile", ["mobile", "android", "ios", "push"]),
+        ("integrations", ["webhook", "api", "integration", "slack", "calendar"]),
+        ("performance", ["slow", "rate limit"]),
+        ("email", ["email", "notification", "invite"]),
+    ];
+
+    private static List<string> LabelsFor(string title)
+    {
+        var lower = title.ToLowerInvariant();
+        return LabelWords.Where(l => l.Words.Any(lower.Contains)).Select(l => l.Label).Order(StringComparer.Ordinal).Take(3).ToList();
+    }
 
     private static Project ProjectFor(string title, Project billing, Project technical, Project accounts)
     {

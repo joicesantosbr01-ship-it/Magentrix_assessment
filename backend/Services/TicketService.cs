@@ -75,6 +75,9 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
             CustomerEmail = Normalize.Email(request.CustomerEmail),
             Priority = priority,
             Assignee = Normalize.Assignee(request.Assignee),
+            StoryPoints = request.StoryPoints,
+            Type = request.Type ?? TicketType.Question,
+            Labels = Normalize.Labels(request.Labels),
             Status = TicketStatus.Open,
             CreatedAt = now,
             UpdatedAt = now,
@@ -156,6 +159,29 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
             ticket.Status = status;
         }
 
+        if (request.Type is { } type && type != ticket.Type)
+        {
+            activity.RecordChange(ticket, TicketFields.Type, ticket.Type.ToString(), type.ToString(), now);
+            ticket.Type = type;
+        }
+
+        if (request.Labels is not null)
+        {
+            var labels = Normalize.Labels(request.Labels);
+            if (!labels.SequenceEqual(ticket.Labels))
+            {
+                activity.RecordChange(ticket, TicketFields.Labels, JoinLabels(ticket.Labels), JoinLabels(labels), now);
+                ticket.Labels = labels;
+            }
+        }
+
+        if (request.StoryPoints is { } requestedPoints)
+        {
+            int? points = requestedPoints == 0 ? null : requestedPoints;
+            activity.RecordChange(ticket, TicketFields.StoryPoints, ticket.StoryPoints?.ToString(), points?.ToString(), now);
+            ticket.StoryPoints = points;
+        }
+
         if (request.SprintId is { } requested && (requested == 0 ? null : (int?)requested) != ticket.SprintId)
         {
             var target = requested == 0 ? null : await SprintForAsync(ticket.ProjectId, requested, ct);
@@ -205,6 +231,8 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
         return sprint;
     }
 
+    private static string? JoinLabels(List<string> labels) => labels.Count == 0 ? null : string.Join(", ", labels);
+
     private static NotFoundException TicketNotFound(int id) => new($"Ticket {id} was not found.");
 
     /// <summary>Trims input and enforces the rules that attributes cannot (e.g. whitespace-only titles).</summary>
@@ -235,6 +263,25 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
         }
 
         public static string Email(string? value) => value?.Trim() ?? string.Empty;
+
+        /// <summary>
+        /// Labels are lower case with hyphens for spaces, de-duplicated and sorted, so "Mobile App" and
+        /// "mobile-app" are the same label and the order never depends on who typed first.
+        /// </summary>
+        public static List<string> Labels(IEnumerable<string>? values)
+        {
+            var labels = (values ?? [])
+                .Select(v => string.Join('-', (v ?? string.Empty).Trim().ToLowerInvariant()
+                    .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+                .Where(v => v.Length > 0)
+                .Distinct()
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            var valid = labels.Count <= TicketRules.LabelsMax && labels.All(l =>
+                l.Length <= TicketRules.LabelMax && char.IsLetterOrDigit(l[0]) && l.All(c => char.IsLetterOrDigit(c) || c == '-'));
+            return valid ? labels : throw new RequestValidationException("labels", TicketRules.LabelsMessage);
+        }
 
         /// <summary>Empty means unassigned; anything else must be a team member.</summary>
         public static string? Assignee(string? value)

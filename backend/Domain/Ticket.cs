@@ -17,6 +17,15 @@ public enum TicketPriority
     High = 2,
 }
 
+/// <summary>What kind of request this is. Stored as an integer; new tickets are questions unless told otherwise.</summary>
+public enum TicketType
+{
+    Question = 0,
+    Bug = 1,
+    Request = 2,
+    Incident = 3,
+}
+
 public class Ticket
 {
     public int Id { get; set; }
@@ -33,9 +42,16 @@ public class Ticket
     public string Description { get; set; } = string.Empty;
     public TicketStatus Status { get; set; } = TicketStatus.Open;
     public TicketPriority Priority { get; set; } = TicketPriority.Medium;
+    public TicketType Type { get; set; } = TicketType.Question;
+
+    /// <summary>Free tags such as "payments" or "mobile": lower case, sorted, at most five. Stored as a JSON array.</summary>
+    public List<string> Labels { get; set; } = [];
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;
     public string? Assignee { get; set; }
+
+    /// <summary>The estimate, 1 to 100; null until someone estimates the ticket.</summary>
+    public int? StoryPoints { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -51,4 +67,5 @@ public class Ticket
 
     public List<Comment> Comments { get; set; } = [];
     public List<TicketEvent> Events { get; set; } = [];
+    public List<Attachment> Attachments { get; set; } = [];
 }

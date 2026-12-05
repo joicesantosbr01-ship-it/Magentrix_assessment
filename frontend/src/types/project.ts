@@ -30,8 +30,32 @@ export interface Sprint {
   total: number
   /** Resolved + Closed tickets. */
   done: number
+  /** Story points of every ticket in the sprint, and of the done ones. Tickets without an estimate count as 0. */
+  totalPoints: number
+  donePoints: number
   createdAt: string
   completedAt: string | null
+}
+
+/** One day of a started sprint. Day 0 is the start; day N is the end of the Nth day. */
+export interface BurndownDay {
+  day: number
+  /** ISO date: the sprint's first day for day 0, otherwise the day that ended. */
+  date: string
+  /** null for days that have not begun. */
+  remainingPoints: number | null
+  remainingTickets: number | null
+}
+
+export interface SprintBurndown {
+  sprintId: number
+  name: string
+  startDate: string
+  endDate: string
+  totalTickets: number
+  totalPoints: number
+  unestimatedTickets: number
+  days: BurndownDay[]
 }
 
 export interface SprintInput {

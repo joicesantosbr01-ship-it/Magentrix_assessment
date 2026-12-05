@@ -13,7 +13,10 @@ public static class SprintRules
     public const string EndDateMessage = "End date must be after the start date.";
 }
 
-/// <summary>Total is every ticket in the sprint; Done counts the Resolved and Closed ones.</summary>
+/// <summary>
+/// Total is every ticket in the sprint; Done counts the Resolved and Closed ones.
+/// The point totals add up story points the same way; tickets without an estimate count as 0.
+/// </summary>
 public sealed record SprintResponse(
     int Id,
     string ProjectKey,
@@ -24,6 +27,8 @@ public sealed record SprintResponse(
     SprintState State,
     int Total,
     int Done,
+    int TotalPoints,
+    int DonePoints,
     DateTime CreatedAt,
     DateTime? CompletedAt);
 
@@ -61,3 +66,21 @@ public sealed class CompleteSprintRequest
 }
 
 public sealed record CompleteSprintResponse(SprintResponse Sprint, int MovedTickets, string MovedTo);
+
+/// <summary>
+/// How much of a started sprint is still open, day by day. Day 0 is the start of the sprint; day N is the end
+/// of its Nth day. Remaining values are null for days that have not begun. The scope is the tickets in the
+/// sprint now, so a ticket added mid-sprint counts from the start.
+/// </summary>
+public sealed record SprintBurndownResponse(
+    int SprintId,
+    string Name,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    int TotalTickets,
+    int TotalPoints,
+    int UnestimatedTickets,
+    IReadOnlyList<BurndownDay> Days);
+
+/// <summary>Date is the sprint's first day for day 0, otherwise the day that ended.</summary>
+public sealed record BurndownDay(int Day, DateOnly Date, int? RemainingPoints, int? RemainingTickets);

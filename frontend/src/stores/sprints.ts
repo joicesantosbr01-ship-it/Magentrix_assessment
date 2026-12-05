@@ -228,7 +228,11 @@ export const useSprintsStore = defineStore('sprints', () => {
     const sprint = key === BACKLOG ? null : sprints.value.find((s) => s.id === key)
     if (!sprint) return
     sprint.total = Math.max(0, sprint.total + by)
-    if (isDone(ticket)) sprint.done = Math.max(0, sprint.done + by)
+    sprint.totalPoints = Math.max(0, sprint.totalPoints + by * (ticket.storyPoints ?? 0))
+    if (isDone(ticket)) {
+      sprint.done = Math.max(0, sprint.done + by)
+      sprint.donePoints = Math.max(0, sprint.donePoints + by * (ticket.storyPoints ?? 0))
+    }
   }
 
   /** Reorders within one list. The position is not saved; it lasts until the list is reloaded. */

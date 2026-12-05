@@ -33,7 +33,7 @@ public enum SortDirection
 }
 
 /// <summary>
-/// Query string for GET /api/tickets. Repeat status or priority to match any of several values:
+/// Query string for GET /api/tickets. Repeat status, priority or type to match any of several values:
 /// <c>?status=Open&amp;status=InProgress</c>. Use <c>assignee=none</c> for unassigned tickets,
 /// <c>project=KEY</c> for one project and <c>sprint=active|none|id</c> for a sprint or the backlog.
 /// </summary>
@@ -58,6 +58,14 @@ public sealed class TicketListQuery
 
     [FromQuery(Name = "priority")]
     public List<TicketPriority> Priority { get; init; } = [];
+
+    [FromQuery(Name = "type")]
+    public List<TicketType> Type { get; init; } = [];
+
+    /// <summary>Only tickets that carry this label.</summary>
+    [FromQuery(Name = "label")]
+    [StringLength(TicketRules.LabelMax)]
+    public string? Label { get; init; }
 
     [FromQuery(Name = "assignee")]
     [StringLength(100)]

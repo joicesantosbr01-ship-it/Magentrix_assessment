@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import AppIcon from '@/components/ui/AppIcon.vue'
 import AssigneeChip from './AssigneeChip.vue'
+import AttachmentCount from './AttachmentCount.vue'
+import PointsChip from './PointsChip.vue'
 import PriorityIndicator from './PriorityIndicator.vue'
 import ResponseBadge from './ResponseBadge.vue'
 import StatusBadge from './StatusBadge.vue'
+import LabelChips from './LabelChips.vue'
 import TicketStub from './TicketStub.vue'
+import TypeBadge from './TypeBadge.vue'
 import UnreviewedTag from './UnreviewedTag.vue'
 import type { Ticket } from '@/types/ticket'
+import { useTicketLink } from '@/composables/useTicketLink'
 import { formatDate, formatDateTime, formatRelative } from '@/utils/format'
 
 const { ticket, now, canAddToSprint = false } = defineProps<{
@@ -20,6 +25,8 @@ const emit = defineEmits<{ delete: [ticket: Ticket]; addToSprint: [ticket: Ticke
 
 defineSlots<{ status?(props: { ticket: Ticket }): unknown }>()
 
+const ticketLink = useTicketLink()
+
 const actionClasses = 'flex size-8 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-lane hover:text-brand-900'
 </script>
 
@@ -31,13 +38,17 @@ const actionClasses = 'flex size-8 items-center justify-center rounded-(--radius
     <td class="max-w-[26rem] py-2.5 pr-3">
       <div class="flex min-w-0 flex-col gap-0.5">
         <RouterLink
-          :to="{ name: 'ticket-detail', params: { id: ticket.id } }"
+          :to="ticketLink(ticket)"
           class="line-clamp-2 font-semibold text-ink no-underline hover:text-brand-700 hover:underline"
         >
           {{ ticket.title }}
         </RouterLink>
         <span class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-ink-muted">
+          <TypeBadge :type="ticket.type" />
           <span class="truncate" :title="ticket.customerEmail">{{ ticket.customerName }}</span>
+          <LabelChips v-if="ticket.labels.length" :labels="ticket.labels" :max="3" />
+          <PointsChip v-if="ticket.storyPoints !== null" :points="ticket.storyPoints" />
+          <AttachmentCount :count="ticket.attachmentCount" />
           <UnreviewedTag v-if="ticket.isUnreviewed" />
         </span>
       </div>
@@ -72,11 +83,11 @@ const actionClasses = 'flex size-8 items-center justify-center rounded-(--radius
         >
           <AppIcon name="flag" :size="16" />
         </button>
-        <RouterLink :to="{ name: 'ticket-detail', params: { id: ticket.id } }" :class="actionClasses" :aria-label="`View ${ticket.key}`" title="View">
+        <RouterLink :to="ticketLink(ticket)" :class="actionClasses" :aria-label="`View ${ticket.key}`" title="View">
           <AppIcon name="eye" :size="16" />
         </RouterLink>
         <RouterLink
-          :to="{ name: 'ticket-detail', params: { id: ticket.id }, query: { edit: '1' } }"
+          :to="ticketLink(ticket, { edit: true })"
           :class="actionClasses"
           :aria-label="`Edit ${ticket.key}`"
           title="Edit"
