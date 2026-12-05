@@ -15,8 +15,8 @@ const { title, message, confirmLabel = 'Confirm' } = defineProps<{
 const emit = defineEmits<{ confirm: [] }>()
 
 function confirm() {
+  emit('confirm') // before closing, so listeners still see what was being confirmed
   open.value = false
-  emit('confirm')
 }
 </script>
 

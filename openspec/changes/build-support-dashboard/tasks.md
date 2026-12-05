@@ -65,9 +65,9 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 9. Inline updates and delete with undo
 
-- [ ] 9.1 Implement `ticketsStore.updateTicket` (optimistic apply, PATCH with version, replace with server copy, rollback + error toast on failure, conflict toast with Reload on 409) and unit-test success, rollback and 409 paths
-- [ ] 9.2 Add StatusSelect inline in each row with a confirmation toast; verify the change shows immediately and survives a page reload
-- [ ] 9.3 Implement `deleteTicket` with ConfirmDialog naming the ticket, 5-second undo toast, delayed DELETE, flush on route leave, reappear on failure; unit-test undo, expiry and flush with fake timers
+- [x] 9.1 Implement `ticketsStore.updateTicket` (optimistic apply, PATCH with version, replace with server copy, rollback + error toast on failure, conflict toast with Reload on 409) and unit-test success, rollback and 409 paths
+- [x] 9.2 Add StatusSelect inline in each row with a confirmation toast; verify the change shows immediately and survives a page reload
+- [x] 9.3 Implement `deleteTicket` with ConfirmDialog naming the ticket, 5-second undo toast, delayed DELETE, flush on route leave, reappear on failure; unit-test undo, expiry and flush with fake timers
 
 ## 10. Dashboard overview
 

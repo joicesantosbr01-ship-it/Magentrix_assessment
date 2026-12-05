@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
+import DeleteTicketDialog from './DeleteTicketDialog.vue'
+import StatusSelect from './StatusSelect.vue'
 import TicketFilters from './TicketFilters.vue'
 import TicketTable from './TicketTable.vue'
 import { toSearchParams } from '@/api/tickets'
 import { useListQuery } from '@/composables/useListQuery'
 import { useTeamStore } from '@/stores/team'
 import { useTicketsStore } from '@/stores/tickets'
-import type { Ticket } from '@/types/ticket'
-
-const emit = defineEmits<{ delete: [ticket: Ticket] }>()
-defineSlots<{ status?(props: { ticket: Ticket }): unknown }>()
+import type { Ticket, TicketStatus } from '@/types/ticket'
+import { STATUS_LABELS } from '@/utils/labels'
 
 const list = useListQuery()
 const tickets = useTicketsStore()
@@ -37,6 +37,12 @@ watch(empty, (isEmpty) => {
     list.update({ page: Math.ceil(tickets.total / pageSize) }, { replace: true })
   }
 })
+
+function changeStatus(ticket: Ticket, status: TicketStatus) {
+  tickets.updateTicket(ticket.id, { status }, { successMessage: `Ticket #${ticket.id} marked ${STATUS_LABELS[status]}` })
+}
+
+const deleting = shallowRef<Ticket | null>(null)
 
 const errorMessage = computed(() =>
   tickets.error?.isNetworkError
@@ -83,9 +89,14 @@ const errorMessage = computed(() =>
     <EmptyState v-else-if="empty" title="No tickets yet" message="New support tickets will show up here." />
 
     <template v-else>
-      <TicketTable :tickets="tickets.list" :busy="tickets.loading" caption="Tickets" @delete="emit('delete', $event)">
-        <template v-if="$slots.status" #status="slotProps">
-          <slot name="status" v-bind="slotProps" />
+      <TicketTable :tickets="tickets.list" :busy="tickets.loading" caption="Tickets" @delete="deleting = $event">
+        <template #status="{ ticket }">
+          <StatusSelect
+            :status="ticket.status"
+            :ticket-id="ticket.id"
+            :disabled="tickets.isSaving(ticket.id)"
+            @change="changeStatus(ticket, $event)"
+          />
         </template>
       </TicketTable>
       <div class="border-t border-line-soft">
@@ -97,5 +108,6 @@ const errorMessage = computed(() =>
         />
       </div>
     </template>
+    <DeleteTicketDialog v-model:ticket="deleting" @confirm="tickets.deleteTicket($event.id)" />
   </section>
 </template>
