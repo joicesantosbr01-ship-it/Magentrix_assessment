@@ -1,0 +1,14 @@
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# .NET
+backend/bin/
+backend/obj/
+
+# Editors / OS
+.vs/
+.vscode/
+*.user
+.DS_Store
+frontend/*.tsbuildinfo
