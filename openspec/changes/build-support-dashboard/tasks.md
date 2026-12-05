@@ -22,9 +22,9 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 3. Response targets
 
-- [ ] 3.1 Implement `Services/ResponseTargets` (targets High 4h / Medium 24h / Low 72h; states met, missed, overdue, due soon at 25%, on track; labels such as "Overdue 3h", "Due in 30m") using `TimeProvider`
-- [ ] 3.2 Set `FirstResponseAt` on the first comment or first status change away from Open, and expose `responseState`, `responseLabel`, `responseDueAt` and `isUnreviewed` on ticket responses
-- [ ] 3.3 Write table-driven tests with a fake clock for every response-targets scenario, including boundaries exactly at the due time and at the 25% mark, and the unreviewed rules; verify `dotnet test` passes
+- [x] 3.1 Implement `Services/ResponseTargets` (targets High 4h / Medium 24h / Low 72h; states met, missed, overdue, due soon at 25%, on track; labels such as "Overdue 3h", "Due in 30m") using `TimeProvider`
+- [x] 3.2 Set `FirstResponseAt` on the first comment or first status change away from Open, and expose `responseState`, `responseLabel`, `responseDueAt` and `isUnreviewed` on ticket responses
+- [x] 3.3 Write table-driven tests with a fake clock for every response-targets scenario, including boundaries exactly at the due time and at the 25% mark, and the unreviewed rules; verify `dotnet test` passes
 
 ## 4. Listing, filtering, sorting and search
 
