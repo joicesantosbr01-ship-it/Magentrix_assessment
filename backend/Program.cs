@@ -28,6 +28,7 @@ builder.Services.AddScoped<ICurrentUser, MockCurrentUser>();
 builder.Services.AddScoped<ActivityRecorder>();
 builder.Services.AddScoped<ITicketService, TicketService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
 
 builder.Services.AddCors(options =>
 {

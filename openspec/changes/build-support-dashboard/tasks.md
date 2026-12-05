@@ -42,9 +42,9 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 6. Dashboard summary and seed data
 
-- [ ] 6.1 Implement `IDashboardService` + `GET /api/dashboard/summary`: counts per status, total, unreviewed, overdue, high open, unassigned open, and workload per assignee (open + in progress, high count) ordered by count
-- [ ] 6.2 Write the deterministic seed generator (~60 tickets over 14 days relative to now, three assignees plus unassigned, consistent comments/events, guaranteed unreviewed, overdue and due-soon examples); verify by deleting the db, starting the API and checking `/api/dashboard/summary` shows non-zero values for every tile
-- [ ] 6.3 Write tests for the summary figures and workload ordering against a known dataset, and a test that seeding twice does not duplicate data; verify `dotnet test` passes and Swagger lists every endpoint with its response codes
+- [x] 6.1 Implement `IDashboardService` + `GET /api/dashboard/summary`: counts per status, total, unreviewed, overdue, high open, unassigned open, and workload per assignee (open + in progress, high count) ordered by count
+- [x] 6.2 Write the deterministic seed generator (~60 tickets over 14 days relative to now, three assignees plus unassigned, consistent comments/events, guaranteed unreviewed, overdue and due-soon examples); verify by deleting the db, starting the API and checking `/api/dashboard/summary` shows non-zero values for every tile
+- [x] 6.3 Write tests for the summary figures and workload ordering against a known dataset, and a test that seeding twice does not duplicate data; verify `dotnet test` passes and Swagger lists every endpoint with its response codes
 
 ## 7. Frontend foundation
 

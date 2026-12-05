@@ -1,10 +1,81 @@
 using SupportDashboard.Api.Domain;
+using SupportDashboard.Api.Services;
 
 namespace SupportDashboard.Api.Data;
 
-/// <summary>Fills an empty database with sample tickets so the dashboard has something to show on first run.</summary>
+/// <summary>
+/// Fills an empty database with about 60 realistic tickets spread over the last two weeks.
+/// Dates are relative to "now", so whenever the app is started the dashboard has fresh unreviewed,
+/// overdue and due-soon work to show. A fixed random seed keeps the data the same between runs.
+/// History is built through the same rules the API uses (status changes and comments set the first
+/// response, every change is an event), so seeded tickets look exactly like ones created in the app.
+/// </summary>
 public static class SeedData
 {
+    private const string Alex = "Alex Morgan";
+    private const string Dana = "Dana Lee";
+    private const string Sam = "Sam Patel";
+
+    private static readonly (string Name, string Email)[] Customers =
+    [
+        ("Priya Nair", "priya@northwind.io"),
+        ("Marco Ruiz", "m.ruiz@helios.dev"),
+        ("Lena Fischer", "lena@cargoline.eu"),
+        ("Tom Becker", "tom@brightpath.co"),
+        ("Aisha Bello", "aisha@kindred.app"),
+        ("Jon Okafor", "jon@studiomoss.com"),
+        ("Mei Chen", "mei@lumenhq.io"),
+        ("Omar Haddad", "omar@tidewater.org"),
+        ("Sofia Rossi", "sofia@verdant.studio"),
+        ("Daniel Kim", "daniel@quarrylabs.com"),
+        ("Hannah Weber", "hannah@alpinehealth.de"),
+        ("Lucas Martin", "lucas@fernbank.fr"),
+        ("Grace Mensah", "grace@sundial.africa"),
+        ("Ethan Brooks", "ethan@larkspur.io"),
+        ("Yuki Tanaka", "yuki@kumo.jp"),
+        ("Carlos Silva", "carlos@atlantico.com.br"),
+    ];
+
+    private static readonly (string Title, string Description)[] Issues =
+    [
+        ("Password reset email never arrives", "I requested a password reset three times in the last hour and nothing has arrived, not even in spam."),
+        ("Charged twice for the annual plan", "My card statement shows two charges for the annual plan on the same day. Please refund the duplicate."),
+        ("Calendar sync stopped working", "Events created since Monday are not showing up in Google Calendar. Reconnecting did not help."),
+        ("Export to Excel has broken formatting", "Dates in the exported spreadsheet show as numbers and the currency column is missing its symbol."),
+        ("Cannot upload files larger than 10 MB", "Uploads over 10 MB fail with 'Something went wrong'. Our plan should allow 100 MB."),
+        ("Team member cannot see shared projects", "A colleague I invited yesterday sees an empty project list even though she has editor access."),
+        ("Notifications sent in the wrong language", "My account is set to German but all email notifications arrive in English."),
+        ("Report totals do not match the dashboard", "The monthly report says 1,240 orders but the dashboard shows 1,262 for the same period."),
+        ("App is very slow in the afternoon", "Every day from about 14:00 the app takes 5 to 10 seconds to load each page."),
+        ("How do I change the account owner?", "Our previous admin has left the company. How can I make myself the account owner?"),
+        ("Search does not find archived items", "Searching for an archived customer by email returns no results, but I can see them in the archive."),
+        ("Integration with Slack disconnected", "We got a message that the Slack integration was disconnected and reconnecting fails with an error."),
+        ("Discount code not applied at checkout", "The code from your newsletter is accepted but the total does not change."),
+        ("Duplicate contacts after CSV import", "Importing our contacts CSV created duplicates for everyone who was already in the system."),
+        ("Request: dark mode for the web app", "Several of our team work late and would love a dark theme. Is that on the roadmap?"),
+        ("Two-step verification codes rejected", "Codes from my authenticator app are rejected as invalid. My phone's time is set automatically."),
+        ("Webhook payload missing order id", "The order.created webhook no longer includes the order id field since this week's update."),
+        ("Need invoices with our VAT number", "Our finance team needs past invoices reissued with our VAT number, which we added last month."),
+        ("Mobile app logs me out constantly", "The iOS app logs me out every time I switch to another app and back."),
+        ("Bulk edit changes the wrong records", "Selecting 20 records and changing their status also changed records on the next page."),
+    ];
+
+    private static readonly string[] FirstReplies =
+    [
+        "Thanks for reporting this. I'm looking into it now and will update you shortly.",
+        "I can reproduce this on our side. Passing it to the engineering team with the details.",
+        "Could you send a screenshot of the error and the time it happened? That will help us trace it.",
+        "Thanks for the details. This looks related to a known issue we are already working on.",
+    ];
+
+    private static readonly string[] FollowUps =
+    [
+        "Engineering has a fix ready; it goes out with tonight's release.",
+        "I've applied a fix to your account. Can you check whether it works for you now?",
+        "Customer confirmed everything works again.",
+        "Workaround shared with the customer while the permanent fix is in progress.",
+    ];
+
     public static void EnsureSeeded(SupportDbContext db, TimeProvider time)
     {
         if (db.Tickets.Any())
@@ -13,17 +84,208 @@ public static class SeedData
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        db.Tickets.Add(new Ticket
-        {
-            Title = "Refund not processed after cancellation",
-            Description = "I cancelled my subscription last week but the refund has not arrived.",
-            CustomerName = "Priya Nair",
-            CustomerEmail = "priya@northwind.io",
-            Priority = TicketPriority.High,
-            CreatedAt = now.AddHours(-2),
-            UpdatedAt = now.AddHours(-2),
-            ResponseDueAt = now.AddHours(2),
-        });
+        var builder = new HistoryBuilder(now);
+
+        db.Tickets.AddRange(Showcase(builder));
+        db.Tickets.AddRange(History(builder, new Random(20261205), count: 46));
         db.SaveChanges();
+    }
+
+    /// <summary>Hand-made tickets that guarantee every tile and badge has an example.</summary>
+    private static IEnumerable<Ticket> Showcase(HistoryBuilder b)
+    {
+        // Unreviewed and already past the 4h target.
+        yield return b.Finish(b.New("Refund not processed after cancellation",
+            "I cancelled my subscription last week but the refund still hasn't reached my card. Order #48213.",
+            Customers[0], TicketPriority.High, hoursAgo: 7));
+
+        // Assigned but not answered, due within the hour.
+        var sso = b.New("SSO login loops on Safari",
+            "Since yesterday, signing in with SSO on Safari redirects back to the login page in a loop. Chrome works.",
+            Customers[1], TicketPriority.High, hoursAgo: 3.5);
+        b.Assign(sso, Sam, Alex, hoursAgo: 3.2);
+        yield return b.Finish(sso);
+
+        var webhook = b.New("Webhook retries flooding our endpoint",
+            "Since the 3 Dec release, our order.updated webhook is delivered dozens of times per event.\nThis is filling our queue and creating duplicate shipments. Please advise urgently.",
+            Customers[2], TicketPriority.High, hoursAgo: 30);
+        b.Assign(webhook, Alex, Alex, hoursAgo: 29.5);
+        b.Move(webhook, TicketStatus.InProgress, Alex, hoursAgo: 29);
+        b.Comment(webhook, Alex, "Reproduced on staging: the retry worker ignores the 200 when the response takes over 10s. Escalated to the platform team.", hoursAgo: 28.9);
+        b.Comment(webhook, Dana, "Platform team is deploying a fix to the retry timeout this afternoon.", hoursAgo: 2);
+        yield return b.Finish(webhook);
+
+        yield return b.Finish(b.New("Dashboard charts load very slowly",
+            "The analytics dashboard takes over 20 seconds to render charts for the last 90 days.",
+            Customers[3], TicketPriority.Medium, hoursAgo: 15));
+
+        var export = b.New("Cannot export invoices to CSV",
+            "The export button spins and nothing downloads since this morning.",
+            Customers[4], TicketPriority.Medium, hoursAgo: 26);
+        b.Assign(export, Dana, Alex, hoursAgo: 25);
+        b.Move(export, TicketStatus.InProgress, Dana, hoursAgo: 24.5);
+        b.Comment(export, Dana, "Found the cause: invoices with a credit note break the export. Working on a fix.", hoursAgo: 4);
+        yield return b.Finish(export);
+
+        yield return b.Finish(b.New("Request to add a second admin seat",
+            "We'd like a second administrator on our account so that two people can manage billing.",
+            Customers[5], TicketPriority.Low, hoursAgo: 48));
+
+        var typo = b.New("Typo in password reset email",
+            "The password reset email says 'pasword' in the subject line.",
+            Customers[6], TicketPriority.Low, hoursAgo: 60);
+        b.Assign(typo, Dana, Dana, hoursAgo: 50);
+        b.Comment(typo, Dana, "Thanks for spotting it! Fixed in the template.", hoursAgo: 49);
+        b.Move(typo, TicketStatus.Resolved, Dana, hoursAgo: 30);
+        yield return b.Finish(typo);
+
+        var billing = b.New("Billing address will not save",
+            "When I update the billing address and click Save, the old address comes back after a refresh.",
+            Customers[7], TicketPriority.Medium, hoursAgo: 100);
+        b.Assign(billing, Sam, Alex, hoursAgo: 98);
+        b.Move(billing, TicketStatus.InProgress, Sam, hoursAgo: 97);
+        b.Comment(billing, Sam, "A validation rule rejected postcodes with spaces. Fixed and deployed.", hoursAgo: 80);
+        b.Move(billing, TicketStatus.Resolved, Sam, hoursAgo: 79);
+        b.Move(billing, TicketStatus.Closed, Sam, hoursAgo: 60);
+        yield return b.Finish(billing);
+
+        yield return b.Finish(b.New("Two-factor codes arrive late",
+            "SMS codes for two-factor login take 3 to 5 minutes to arrive, so they have expired by then.",
+            Customers[8], TicketPriority.High, hoursAgo: 1.5));
+
+        yield return b.Finish(b.New("Invoice PDF shows wrong VAT number",
+            "The VAT number on our latest invoice PDF belongs to a different company.",
+            Customers[2], TicketPriority.Medium, hoursAgo: 30));
+
+        var bulk = b.New("API returns 500 on bulk update",
+            "PATCH /v2/records with more than 50 items returns a 500 error. Smaller batches work.",
+            Customers[9], TicketPriority.High, hoursAgo: 9);
+        b.Assign(bulk, Dana, Alex, hoursAgo: 8.5);
+        yield return b.Finish(bulk);
+
+        yield return b.Finish(b.New("Cannot invite teammates",
+            "The Invite button on the team page is greyed out even though we have free seats.",
+            Customers[10], TicketPriority.Medium, hoursAgo: 20));
+
+        yield return b.Finish(b.New("Mobile app crashes on login",
+            "The Android app crashes immediately after I enter my password. Version 5.2.0, Pixel 8.",
+            Customers[11], TicketPriority.High, hoursAgo: 24));
+
+        yield return b.Finish(b.New("Need a data export for our audit",
+            "Our auditors need a full export of account activity for the last 12 months.",
+            Customers[12], TicketPriority.Low, hoursAgo: 5));
+    }
+
+    /// <summary>Older tickets at various stages, so lists, sorting and workload look like a real queue.</summary>
+    private static IEnumerable<Ticket> History(HistoryBuilder b, Random rng, int count)
+    {
+        string[] team = [Alex, Dana, Sam];
+
+        for (var i = 0; i < count; i++)
+        {
+            var (title, description) = Issues[i % Issues.Length];
+            var customer = Customers[rng.Next(Customers.Length)];
+            var priority = (TicketPriority)rng.Next(3);
+            var created = 30 + rng.NextDouble() * (14 * 24 - 30); // between 30 hours and 14 days ago
+            var ticket = b.New(title, description, customer, priority, created);
+
+            var agent = team[rng.Next(team.Length)];
+            var roll = rng.NextDouble();
+
+            // The first reply lands somewhere between well inside and 50% past the target, so some are missed.
+            var target = ResponseTargets.TargetFor(priority).TotalHours;
+            var replied = Math.Max(1, created - rng.NextDouble() * target * 1.5);
+
+            b.Assign(ticket, agent, Alex, hoursAgo: Math.Min(created - 0.2, replied + 0.1));
+            b.Comment(ticket, agent, FirstReplies[rng.Next(FirstReplies.Length)], hoursAgo: replied);
+
+            if (roll < 0.08)
+            {
+                // Reviewed and answered but still Open (waiting on the customer).
+            }
+            else
+            {
+                var started = Math.Max(0.5, replied - 0.1);
+                b.Move(ticket, TicketStatus.InProgress, agent, hoursAgo: started);
+
+                if (roll >= 0.25)
+                {
+                    var resolved = Math.Max(0.3, started * rng.NextDouble());
+                    b.Comment(ticket, agent, FollowUps[rng.Next(FollowUps.Length)], hoursAgo: (started + resolved) / 2);
+                    b.Move(ticket, TicketStatus.Resolved, agent, hoursAgo: resolved);
+
+                    if (roll >= 0.55)
+                    {
+                        b.Move(ticket, TicketStatus.Closed, agent, hoursAgo: Math.Max(0.1, resolved * 0.5));
+                    }
+                }
+            }
+
+            yield return b.Finish(ticket);
+        }
+    }
+
+    /// <summary>Builds a ticket's history with the same side effects the services apply.</summary>
+    private sealed class HistoryBuilder(DateTime now)
+    {
+        private DateTime At(double hoursAgo) => now.AddHours(-hoursAgo);
+
+        public Ticket New(string title, string description, (string Name, string Email) customer, TicketPriority priority, double hoursAgo)
+        {
+            var created = At(hoursAgo);
+            var ticket = new Ticket
+            {
+                Title = title,
+                Description = description,
+                CustomerName = customer.Name,
+                CustomerEmail = customer.Email,
+                Priority = priority,
+                Status = TicketStatus.Open,
+                CreatedAt = created,
+                UpdatedAt = created,
+                ResponseDueAt = ResponseTargets.DueAt(created, priority),
+            };
+            ticket.Events.Add(new TicketEvent { Field = TicketFields.Created, Actor = "Support inbox", CreatedAt = created });
+            return ticket;
+        }
+
+        public void Assign(Ticket ticket, string assignee, string by, double hoursAgo)
+        {
+            ticket.Events.Add(new TicketEvent
+            {
+                Field = TicketFields.Assignee, FromValue = ticket.Assignee, ToValue = assignee, Actor = by, CreatedAt = At(hoursAgo),
+            });
+            ticket.Assignee = assignee;
+        }
+
+        public void Comment(Ticket ticket, string author, string text, double hoursAgo)
+        {
+            var at = At(hoursAgo);
+            ticket.Comments.Add(new Comment { Author = author, Text = text, CreatedAt = at });
+            ticket.FirstResponseAt = ticket.FirstResponseAt is { } first && first <= at ? first : at;
+        }
+
+        public void Move(Ticket ticket, TicketStatus to, string by, double hoursAgo)
+        {
+            var at = At(hoursAgo);
+            ticket.Events.Add(new TicketEvent
+            {
+                Field = TicketFields.Status, FromValue = ticket.Status.ToString(), ToValue = to.ToString(), Actor = by, CreatedAt = at,
+            });
+            if (ticket.Status == TicketStatus.Open && (ticket.FirstResponseAt is null || ticket.FirstResponseAt > at))
+            {
+                ticket.FirstResponseAt = at;
+            }
+            ticket.Status = to;
+        }
+
+        /// <summary>Sets UpdatedAt to the latest activity and Version to 1 + the number of recorded changes.</summary>
+        public Ticket Finish(Ticket ticket)
+        {
+            var times = ticket.Events.Select(e => e.CreatedAt).Concat(ticket.Comments.Select(c => c.CreatedAt));
+            ticket.UpdatedAt = times.Append(ticket.CreatedAt).Max();
+            ticket.Version = 1 + ticket.Events.Count(e => e.Field != TicketFields.Created);
+            return ticket;
+        }
     }
 }
