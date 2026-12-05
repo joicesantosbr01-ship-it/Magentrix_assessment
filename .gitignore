@@ -12,3 +12,11 @@ backend/obj/
 *.user
 .DS_Store
 frontend/*.tsbuildinfo
+
+# Local SQLite database (created and seeded on first run)
+backend/supportdesk.db*
+
+# Test output
+backend.Tests/bin/
+backend.Tests/obj/
+TestResults/

@@ -1,0 +1,69 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using SupportDashboard.Api.Domain;
+
+namespace SupportDashboard.Api.Data;
+
+public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbContext(options)
+{
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<Comment> Comments => Set<Comment>();
+    public DbSet<TicketEvent> TicketEvents => Set<TicketEvent>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Ticket>(ticket =>
+        {
+            ticket.Property(t => t.Title).HasMaxLength(120).IsRequired();
+            ticket.Property(t => t.Description).HasMaxLength(5000).IsRequired();
+            ticket.Property(t => t.CustomerName).HasMaxLength(100).IsRequired();
+            ticket.Property(t => t.CustomerEmail).HasMaxLength(254).IsRequired();
+            ticket.Property(t => t.Assignee).HasMaxLength(100);
+            ticket.Property(t => t.Version).IsConcurrencyToken();
+
+            ticket.HasMany(t => t.Comments).WithOne(c => c.Ticket!)
+                .HasForeignKey(c => c.TicketId).OnDelete(DeleteBehavior.Cascade);
+            ticket.HasMany(t => t.Events).WithOne(e => e.Ticket!)
+                .HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
+
+            ticket.HasIndex(t => t.Status);
+            ticket.HasIndex(t => t.Priority);
+            ticket.HasIndex(t => t.CreatedAt);
+            ticket.HasIndex(t => t.ResponseDueAt);
+        });
+
+        modelBuilder.Entity<Comment>(comment =>
+        {
+            comment.Property(c => c.Text).HasMaxLength(2000).IsRequired();
+            comment.Property(c => c.Author).HasMaxLength(100).IsRequired();
+            comment.HasIndex(c => new { c.TicketId, c.CreatedAt });
+        });
+
+        modelBuilder.Entity<TicketEvent>(ev =>
+        {
+            ev.Property(e => e.Field).HasMaxLength(40).IsRequired();
+            ev.Property(e => e.FromValue).HasMaxLength(200);
+            ev.Property(e => e.ToValue).HasMaxLength(200);
+            ev.Property(e => e.Actor).HasMaxLength(100).IsRequired();
+            ev.HasIndex(e => new { e.TicketId, e.CreatedAt });
+        });
+    }
+
+    /// <summary>
+    /// SQLite has no time zone type, so values come back with Kind=Unspecified. Every timestamp in this app
+    /// is UTC; marking them as such on read makes them serialize with a trailing "Z".
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
+    }
+
+    private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+        v => v.Kind == DateTimeKind.Utc ? v : v.ToUniversalTime(),
+        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    private sealed class NullableUtcDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
+        v => v.HasValue ? (v.Value.Kind == DateTimeKind.Utc ? v : v.Value.ToUniversalTime()) : v,
+        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+}

@@ -1,3 +1,10 @@
+using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using SupportDashboard.Api.Data;
+using SupportDashboard.Api.Errors;
+using SupportDashboard.Api.Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
 
 const string DevCorsPolicy = "DevCors";
@@ -5,12 +12,18 @@ const string DevCorsPolicy = "DevCors";
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
-        options.JsonSerializerOptions.Converters.Add(
-            new System.Text.Json.Serialization.JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ProblemDetailsExceptionHandler>();
+
+builder.Services.AddDbContext<SupportDbContext>(options =>
+    options.UseSqlite(ResolveConnectionString(builder.Configuration, builder.Environment)));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ICurrentUser, MockCurrentUser>();
 
 builder.Services.AddCors(options =>
 {
@@ -24,15 +37,52 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.MapOpenApi();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "Support Dashboard API");
+        options.DocumentTitle = "Support Dashboard API";
+    });
     app.UseCors(DevCorsPolicy);
 }
 
-app.UseAuthorization();
-
 app.MapControllers();
 
+InitializeDatabase(app);
+
 app.Run();
+
+static string ResolveConnectionString(IConfiguration configuration, IWebHostEnvironment environment)
+{
+    var connectionString = configuration.GetConnectionString("SupportDesk")
+        ?? throw new InvalidOperationException("Connection string 'SupportDesk' is missing.");
+
+    // A relative SQLite path would depend on the directory the app was started from;
+    // anchor it to the project folder so `dotnet run` always uses the same file.
+    var csb = new SqliteConnectionStringBuilder(connectionString);
+    if (csb.DataSource != ":memory:" && !Path.IsPathRooted(csb.DataSource))
+    {
+        csb.DataSource = Path.Combine(environment.ContentRootPath, csb.DataSource);
+    }
+    return csb.ToString();
+}
+
+static void InitializeDatabase(WebApplication app)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<SupportDbContext>();
+    db.Database.EnsureCreated();
+
+    if (app.Configuration.GetValue("Database:Seed", defaultValue: true))
+    {
+        SeedData.EnsureSeeded(db, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+    }
+}
+
+/// <summary>Exposed so integration tests can host the app with WebApplicationFactory.</summary>
+public partial class Program;

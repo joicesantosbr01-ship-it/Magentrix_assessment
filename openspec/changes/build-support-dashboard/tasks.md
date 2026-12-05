@@ -4,12 +4,12 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 1. Backend foundation
 
-- [ ] 1.1 Retarget `backend/SupportDashboard.Api.csproj` to `net10.0`, replace Swashbuckle-only setup with .NET 10 OpenAPI + Swagger UI at `/swagger`, add `Microsoft.EntityFrameworkCore.Sqlite`; verify `dotnet build` succeeds and `GET /api/health` still returns `{"status":"ok"}`
-- [ ] 1.2 Add `Domain/` (Ticket, Comment, TicketEvent, TicketStatus, TicketPriority with integers in severity/workflow order) and `Data/SupportDbContext` with cascade deletes, UTC `DateTime` converter, `Version` concurrency token and indexes on Status, Priority, CreatedAt, ResponseDueAt; verify the app starts and creates `supportdesk.db`
-- [ ] 1.3 Add `supportdesk.db*` to `.gitignore` and `EnsureCreated()` + seed-if-empty on startup; verify the file is ignored by `git status`
-- [ ] 1.4 Add `Infrastructure/ICurrentUser` (mocked "Alex Morgan") and register `TimeProvider.System`; verify via DI resolution at startup
-- [ ] 1.5 Add `Errors/` (NotFoundException, ConflictException, `IExceptionHandler` mapping to RFC 7807) and `AddProblemDetails()`; verify an unknown route under `/api/tickets/999999` later returns a problem details body (covered by tests in 2.6)
-- [ ] 1.6 Create `backend.Tests/` xUnit project referencing the API, with `Microsoft.AspNetCore.Mvc.Testing`, a fake `TimeProvider`, and a test fixture that uses a fresh SQLite in-memory database per test; add a solution file at the repo root; verify `dotnet test` runs one smoke test against `/api/health`
+- [x] 1.1 Retarget `backend/SupportDashboard.Api.csproj` to `net10.0`, replace Swashbuckle-only setup with .NET 10 OpenAPI + Swagger UI at `/swagger`, add `Microsoft.EntityFrameworkCore.Sqlite`; verify `dotnet build` succeeds and `GET /api/health` still returns `{"status":"ok"}`
+- [x] 1.2 Add `Domain/` (Ticket, Comment, TicketEvent, TicketStatus, TicketPriority with integers in severity/workflow order) and `Data/SupportDbContext` with cascade deletes, UTC `DateTime` converter, `Version` concurrency token and indexes on Status, Priority, CreatedAt, ResponseDueAt; verify the app starts and creates `supportdesk.db`
+- [x] 1.3 Add `supportdesk.db*` to `.gitignore` and `EnsureCreated()` + seed-if-empty on startup; verify the file is ignored by `git status`
+- [x] 1.4 Add `Infrastructure/ICurrentUser` (mocked "Alex Morgan") and register `TimeProvider.System`; verify via DI resolution at startup
+- [x] 1.5 Add `Errors/` (NotFoundException, ConflictException, `IExceptionHandler` mapping to RFC 7807) and `AddProblemDetails()`; verify an unknown route under `/api/tickets/999999` later returns a problem details body (covered by tests in 2.6)
+- [x] 1.6 Create `backend.Tests/` xUnit project referencing the API, with `Microsoft.AspNetCore.Mvc.Testing`, a fake `TimeProvider`, and a test fixture that uses a fresh SQLite in-memory database per test; add a solution file at the repo root; verify `dotnet test` runs one smoke test against `/api/health`
 
 ## 2. Ticket create, read, update, delete
 
