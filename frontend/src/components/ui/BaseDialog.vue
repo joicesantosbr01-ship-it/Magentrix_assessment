@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 /**
- * Modal dialog: focus moves inside on open (to `[data-autofocus]` or the first control), Tab stays inside,
+ * Modal dialog: focus moves inside on open (to `[data-autofocus]`, else the first form field, else the first control), Tab stays inside,
  * Escape closes, and focus returns to whatever opened it.
  */
 const open = defineModel<boolean>('open', { required: true })
@@ -69,7 +69,9 @@ watch(
       document.body.style.overflow = 'hidden'
       await nextTick()
       const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
-      ;(preferred ?? focusables()[0] ?? panel.value)?.focus()
+      // Forms start on their first field rather than on the close button.
+      const firstField = panel.value?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)')
+      ;(preferred ?? firstField ?? focusables()[0] ?? panel.value)?.focus()
     } else {
       restoreFocus()
     }

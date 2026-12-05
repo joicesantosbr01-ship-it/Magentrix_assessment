@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import DashboardHeader from '@/components/dashboard/DashboardHeader.vue'
 import NeedsAttention from '@/components/dashboard/NeedsAttention.vue'
 import StatusBreakdown from '@/components/dashboard/StatusBreakdown.vue'
 import TeamWorkload from '@/components/dashboard/TeamWorkload.vue'
+import CreateTicketDialog from '@/components/tickets/CreateTicketDialog.vue'
 import TicketListSection from '@/components/tickets/TicketListSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useListQuery } from '@/composables/useListQuery'
@@ -18,6 +19,8 @@ dashboard.ensureLoaded()
 
 const activeStatus = computed(() => (list.query.value.status.length === 1 ? list.query.value.status[0]! : null))
 
+const creating = shallowRef(false)
+
 function refreshAll() {
   void dashboard.refresh()
   void tickets.refresh()
@@ -26,7 +29,11 @@ function refreshAll() {
 
 <template>
   <div class="mx-auto flex max-w-[1280px] flex-col gap-6">
-    <DashboardHeader :summary="dashboard.summary" :refreshing="dashboard.loading" @refresh="refreshAll" />
+    <DashboardHeader :summary="dashboard.summary" :refreshing="dashboard.loading" @refresh="refreshAll">
+      <template #actions>
+        <BaseButton variant="primary" icon="plus" @click="creating = true">New ticket</BaseButton>
+      </template>
+    </DashboardHeader>
 
     <div
       v-if="dashboard.error && !dashboard.summary"
@@ -54,5 +61,6 @@ function refreshAll() {
     </div>
 
     <TicketListSection />
+    <CreateTicketDialog v-model:open="creating" />
   </div>
 </template>

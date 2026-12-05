@@ -45,8 +45,8 @@ const TONES = {
     </span>
     <span class="flex items-center justify-between gap-2 text-xs text-ink-muted">
       {{ note }}
-      <span v-if="selected" class="font-semibold text-brand-700">Showing</span>
-      <span v-else class="font-semibold text-brand-700 opacity-0 transition-opacity group-hover:opacity-100">View</span>
+      <span v-if="selected" class="font-semibold text-brand-700" aria-hidden="true">Showing</span>
+      <span v-else aria-hidden="true" class="font-semibold text-brand-700 opacity-0 transition-opacity group-hover:opacity-100">View</span>
     </span>
   </button>
 </template>

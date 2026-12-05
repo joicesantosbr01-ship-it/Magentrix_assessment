@@ -71,7 +71,7 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 10. Dashboard overview
 
-- [ ] 10.1 Implement `dashboardStore` (summary fetch, refresh after any ticket create/update/delete) and the header with greeting, date, summary sentence, Refresh and New ticket buttons
+- [x] 10.1 Implement `dashboardStore` (summary fetch, refresh after any ticket create/update/delete) and the header with greeting, date, summary sentence, Refresh and New ticket buttons
 - [x] 10.2 Build KpiTile ×4 (Unreviewed, Past response target, High priority open, Unassigned) that toggle the `view` filter, with the "Showing view · Clear" bar above the list
 - [x] 10.3 Build StatusBreakdown (proportional bar with accessible label + clickable counts) and TeamWorkload rows
 - [x] 10.4 Add saved views with live counts to the sidebar
@@ -87,8 +87,8 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 12. Create ticket
 
-- [ ] 12.1 Build TicketForm in a dialog (title, description, customer name, email, priority, assignee) with `validation.ts` rules matching the backend, inline errors, and server field errors mapped back
-- [ ] 12.2 On success close the dialog, show a toast, insert the ticket into the cache and refresh the list and summary; unit-test `validation.ts` and verify in the browser that an invalid email shows "Enter a valid email address."
+- [x] 12.1 Build TicketForm in a dialog (title, description, customer name, email, priority, assignee) with `validation.ts` rules matching the backend, inline errors, and server field errors mapped back
+- [x] 12.2 On success close the dialog, show a toast, insert the ticket into the cache and refresh the list and summary; unit-test `validation.ts` and verify in the browser that an invalid email shows "Enter a valid email address."
 
 ## 13. Polish and accessibility
 

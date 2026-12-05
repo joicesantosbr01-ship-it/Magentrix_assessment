@@ -160,3 +160,36 @@ describe('tickets store: deleteTicket with undo', () => {
     expect(store.total).toBe(1)
   })
 })
+
+describe('tickets store: createTicket', () => {
+  it('stores the new ticket, bumps the revision and reloads the list', async () => {
+    const store = await storeWithList(1)
+    const created = makeTicket({ id: 99, title: 'New one' })
+    vi.spyOn(ticketsApi, 'create').mockResolvedValue(created)
+    const list = vi.spyOn(ticketsApi, 'list')
+    list.mockClear()
+
+    const result = await store.createTicket({
+      title: 'New one',
+      description: 'd',
+      customerName: 'c',
+      customerEmail: 'c@d.co',
+      priority: 'Low',
+      assignee: null,
+    })
+    expect(result).toEqual({ ok: true, ticket: created })
+    expect(store.byId[99]).toEqual(created)
+    expect(store.revision).toBe(1)
+    expect(list).toHaveBeenCalledOnce()
+  })
+
+  it('returns the server field errors when validation fails', async () => {
+    const store = await storeWithList()
+    vi.spyOn(ticketsApi, 'create').mockRejectedValue(
+      new ApiError(400, 'One or more validation errors occurred.', undefined, { customerEmail: 'Enter a valid email address.' }),
+    )
+    const result = await store.createTicket({ title: 'abc', description: 'd', customerName: 'c', customerEmail: 'x', priority: 'Low', assignee: null })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.fieldErrors).toEqual({ customerEmail: 'Enter a valid email address.' })
+  })
+})

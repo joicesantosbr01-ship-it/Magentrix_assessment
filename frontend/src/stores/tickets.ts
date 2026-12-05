@@ -4,7 +4,7 @@ import { ApiError, isAbortError } from '@/api/client'
 import { ticketsApi } from '@/api/tickets'
 import { UNDO_WINDOW_MS } from '@/config'
 import { useToastStore } from '@/stores/toasts'
-import type { Ticket, TicketListQuery, UpdateTicketInput } from '@/types/ticket'
+import type { CreateTicketInput, Ticket, TicketListQuery, UpdateTicketInput } from '@/types/ticket'
 
 export type ListStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -111,6 +111,21 @@ export const useTicketsStore = defineStore('tickets', () => {
     const ticket = await ticketsApi.get(id, { signal })
     upsert(ticket)
     return ticket
+  }
+
+  // ---------------------------------------------------------------- creating
+
+  /** Saves a new ticket, then reloads the list so it appears where the current sort puts it. */
+  async function createTicket(input: CreateTicketInput): Promise<UpdateResult> {
+    try {
+      const ticket = await ticketsApi.create(input)
+      upsert(ticket)
+      revision.value++
+      void refresh()
+      return { ok: true, ticket }
+    } catch (e) {
+      return { ok: false, error: toApiError(e) }
+    }
   }
 
   // ---------------------------------------------------------------- updating
@@ -258,6 +273,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     fetchTicket,
     upsert,
     forget,
+    createTicket,
     updateTicket,
     deleteTicket,
     undoDelete,
