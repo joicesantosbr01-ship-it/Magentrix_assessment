@@ -1,1 +1,101 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens from the "Support Dashboard UI Design" canvas (Component library board).
+ * Status, priority and response colours are paired fg/bg values chosen for 4.5:1 contrast,
+ * and each status bar colour differs in lightness as well as hue.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, sans-serif;
+
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+  --color-brand-950: #1e1035;
+  --color-brand-nav: #3b1f6e;
+  --color-brand-nav-hover: #2d1a52;
+
+  --color-canvas: #f6f5fa;
+  --color-surface-muted: #fbfafe;
+  --color-ink: #1c1530;
+  --color-ink-soft: #3b3550;
+  --color-ink-muted: #5b5670;
+  --color-ink-faint: #6b6585;
+  --color-line: #ece8f5;
+  --color-line-soft: #f0edf7;
+  --color-track: #f1eef8;
+
+  --color-open-fg: #1e40af;
+  --color-open-bg: #dbeafe;
+  --color-open-bar: #3b82f6;
+  --color-progress-fg: #92400e;
+  --color-progress-bg: #fef3c7;
+  --color-progress-bar: #f59e0b;
+  --color-resolved-fg: #065f46;
+  --color-resolved-bg: #d1fae5;
+  --color-resolved-bar: #10b981;
+  --color-closed-fg: #334155;
+  --color-closed-bg: #e2e8f0;
+  --color-closed-bar: #94a3b8;
+
+  --color-high-fg: #b91c1c;
+  --color-high-bar: #dc2626;
+  --color-medium-fg: #b45309;
+  --color-medium-bar: #f59e0b;
+  --color-low-fg: #475569;
+  --color-low-bar: #64748b;
+  --color-bar-off: #e5e1ee;
+
+  --color-overdue-fg: #991b1b;
+  --color-overdue-bg: #fee2e2;
+  --color-soon-fg: #92400e;
+  --color-soon-bg: #fef3c7;
+  --color-ontrack-fg: #3b3550;
+  --color-ontrack-bg: #f1eef8;
+  --color-met-fg: #065f46;
+  --color-met-bg: #d1fae5;
+  --color-missed-fg: #9a3412;
+  --color-missed-bg: #ffedd5;
+
+  --animate-skeleton: skeleton 1.4s ease-in-out infinite;
+
+  @keyframes skeleton {
+    50% {
+      opacity: 0.45;
+    }
+  }
+}
+
+@layer base {
+  html {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-size: 14px;
+  }
+
+  /* One visible focus style for every interactive element, keyboard users only. */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,13 +1,20 @@
 <script setup lang="ts">
+import AppSidebar from '@/components/layout/AppSidebar.vue'
+import ToastHost from '@/components/ui/ToastHost.vue'
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900">
-    <header class="border-b border-slate-200 bg-white px-6 py-4">
-      <h1 class="text-lg font-semibold">Support Dashboard</h1>
-    </header>
-    <main class="p-6">
+  <a
+    href="#main"
+    class="sr-only z-50 rounded-lg bg-white px-4 py-2 font-semibold text-brand-900 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+  >
+    Skip to content
+  </a>
+  <div class="flex min-h-screen flex-col md:flex-row">
+    <AppSidebar />
+    <main id="main" tabindex="-1" class="min-w-0 flex-1 px-4 pt-6 pb-12 focus:outline-none sm:px-8">
       <RouterView />
     </main>
   </div>
+  <ToastHost />
 </template>

@@ -1,9 +1,7 @@
 <script setup lang="ts">
-defineProps<{ id: string }>()
+const { id } = defineProps<{ id: number }>()
 </script>
 
 <template>
-  <div class="rounded-lg border border-slate-200 bg-white p-6">
-    <p class="text-sm text-slate-500">Ticket detail for #{{ id }} goes here.</p>
-  </div>
+  <h1 class="font-display text-2xl font-bold text-ink">Ticket #{{ id }}</h1>
 </template>

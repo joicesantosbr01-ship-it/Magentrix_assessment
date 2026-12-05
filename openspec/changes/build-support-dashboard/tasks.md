@@ -48,12 +48,12 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 7. Frontend foundation
 
-- [ ] 7.1 Add Vitest, Vue Test Utils, jsdom and a `test` npm script; verify `npm test` runs one passing smoke test
-- [ ] 7.2 Define the Tailwind v4 `@theme` in `style.css` from the canvas tokens (brand violet scale, status / priority / response colours, `font-sans` Inter, `font-display` Space Grotesk) and load the fonts in `index.html`; verify `npm run build` succeeds
-- [ ] 7.3 Update `types/ticket.ts` to match the API contracts (including derived response fields, assignee, version, PagedResult, ActivityItem, DashboardSummary)
-- [ ] 7.4 Extend `api/client.ts`: PATCH, `AbortSignal` support, an `ApiError` carrying status and problem details (field errors), and typed endpoint functions in `api/tickets.ts` / `api/dashboard.ts`; unit-test error parsing for 400/404/409/network failure
-- [ ] 7.5 Build `ui/` primitives from the Component library board (BaseButton variants and loading state, BaseInput/Select/Textarea with label and error, SegmentedControl, BaseDialog with focus trap and Escape, ConfirmDialog, EmptyState, ErrorState, SkeletonRows) and `toastStore` + ToastHost with `aria-live`; test the dialog's Escape and focus return, and toast auto-dismiss with fake timers
-- [ ] 7.6 Build AppShell, AppSidebar and routes (`/`, `/tickets/:id`, catch-all NotFoundView); verify navigation works and the sidebar stacks above content at 375 px wide
+- [x] 7.1 Add Vitest, Vue Test Utils, jsdom and a `test` npm script; verify `npm test` runs one passing smoke test
+- [x] 7.2 Define the Tailwind v4 `@theme` in `style.css` from the canvas tokens (brand violet scale, status / priority / response colours, `font-sans` Inter, `font-display` Space Grotesk) and load the fonts in `index.html`; verify `npm run build` succeeds
+- [x] 7.3 Update `types/ticket.ts` to match the API contracts (including derived response fields, assignee, version, PagedResult, ActivityItem, DashboardSummary)
+- [x] 7.4 Extend `api/client.ts`: PATCH, `AbortSignal` support, an `ApiError` carrying status and problem details (field errors), and typed endpoint functions in `api/tickets.ts` / `api/dashboard.ts`; unit-test error parsing for 400/404/409/network failure
+- [x] 7.5 Build `ui/` primitives from the Component library board (BaseButton variants and loading state, BaseInput/Select/Textarea with label and error, SegmentedControl, BaseDialog with focus trap and Escape, ConfirmDialog, EmptyState, ErrorState, SkeletonRows) and `toastStore` + ToastHost with `aria-live`; test the dialog's Escape and focus return, and toast auto-dismiss with fake timers
+- [x] 7.6 Build AppShell, AppSidebar and routes (`/`, `/tickets/:id`, catch-all NotFoundView); verify navigation works and the sidebar stacks above content at 375 px wide
 
 ## 8. Ticket list on the dashboard
 
