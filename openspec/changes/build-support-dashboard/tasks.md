@@ -35,10 +35,10 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 5. Comments and activity history
 
-- [ ] 5.1 Implement `ActivityRecorder`: one TicketEvent per changed field inside the update's `SaveChanges`, a "created" event on create, description changes without full text, no event for unchanged values
-- [ ] 5.2 Implement `ICommentService` and endpoints `GET/POST /api/tickets/{id}/comments` (trimmed 1–2000 chars, author from ICurrentUser, updates ticket UpdatedAt, 201/400/404)
-- [ ] 5.3 Implement `GET /api/tickets/{id}/activity` returning comments and events merged oldest first, each marked `comment` or `change` (404 for unknown ticket)
-- [ ] 5.4 Write tests for every ticket-comments and ticket-activity API scenario, including "no event for unchanged values" and that a comment clears the unreviewed state and sets first response; verify `dotnet test` passes
+- [x] 5.1 Implement `ActivityRecorder`: one TicketEvent per changed field inside the update's `SaveChanges`, a "created" event on create, description changes without full text, no event for unchanged values
+- [x] 5.2 Implement `ICommentService` and endpoints `GET/POST /api/tickets/{id}/comments` (trimmed 1–2000 chars, author from ICurrentUser, updates ticket UpdatedAt, 201/400/404)
+- [x] 5.3 Implement `GET /api/tickets/{id}/activity` returning comments and events merged oldest first, each marked `comment` or `change` (404 for unknown ticket)
+- [x] 5.4 Write tests for every ticket-comments and ticket-activity API scenario, including "no event for unchanged values" and that a comment clears the unreviewed state and sets first response; verify `dotnet test` passes
 
 ## 6. Dashboard summary and seed data
 

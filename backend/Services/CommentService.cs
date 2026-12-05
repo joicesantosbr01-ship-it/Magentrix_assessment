@@ -1,0 +1,83 @@
+using Microsoft.EntityFrameworkCore;
+using SupportDashboard.Api.Contracts;
+using SupportDashboard.Api.Data;
+using SupportDashboard.Api.Domain;
+using SupportDashboard.Api.Errors;
+using SupportDashboard.Api.Infrastructure;
+
+namespace SupportDashboard.Api.Services;
+
+public interface ICommentService
+{
+    Task<IReadOnlyList<CommentResponse>> ListAsync(int ticketId, CancellationToken ct);
+    Task<CommentResponse> AddAsync(int ticketId, AddCommentRequest request, CancellationToken ct);
+    Task<IReadOnlyList<ActivityItem>> ActivityAsync(int ticketId, CancellationToken ct);
+}
+
+public sealed class CommentService(SupportDbContext db, ICurrentUser currentUser, TimeProvider time) : ICommentService
+{
+    public async Task<IReadOnlyList<CommentResponse>> ListAsync(int ticketId, CancellationToken ct)
+    {
+        await EnsureTicketExistsAsync(ticketId, ct);
+
+        return await db.Comments.AsNoTracking()
+            .Where(c => c.TicketId == ticketId)
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => new CommentResponse(c.Id, c.TicketId, c.Author, c.Text, c.CreatedAt))
+            .ToListAsync(ct);
+    }
+
+    public async Task<CommentResponse> AddAsync(int ticketId, AddCommentRequest request, CancellationToken ct)
+    {
+        var text = request.Text?.Trim() ?? string.Empty;
+        if (text.Length is 0 or > AddCommentRequest.TextMax)
+        {
+            throw new RequestValidationException("text", AddCommentRequest.TextMessage);
+        }
+
+        var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == ticketId, ct)
+            ?? throw new NotFoundException($"Ticket {ticketId} was not found.");
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var comment = new Comment { TicketId = ticketId, Author = currentUser.Name, Text = text, CreatedAt = now };
+        db.Comments.Add(comment);
+
+        // A comment is activity on the ticket and, if it is the first, its response to the customer.
+        // The version is deliberately not bumped: a comment must not make someone else's open edit form stale.
+        ticket.UpdatedAt = now;
+        ticket.FirstResponseAt ??= now;
+
+        await db.SaveChangesAsync(ct);
+        return new CommentResponse(comment.Id, ticketId, comment.Author, comment.Text, comment.CreatedAt);
+    }
+
+    public async Task<IReadOnlyList<ActivityItem>> ActivityAsync(int ticketId, CancellationToken ct)
+    {
+        await EnsureTicketExistsAsync(ticketId, ct);
+
+        var comments = await db.Comments.AsNoTracking()
+            .Where(c => c.TicketId == ticketId)
+            .Select(c => new ActivityItem(ActivityKinds.Comment, c.Id, c.Author, c.CreatedAt, c.Text, null, null, null))
+            .ToListAsync(ct);
+
+        var changes = await db.TicketEvents.AsNoTracking()
+            .Where(e => e.TicketId == ticketId)
+            .Select(e => new ActivityItem(ActivityKinds.Change, e.Id, e.Actor, e.CreatedAt, null, e.Field, e.FromValue, e.ToValue))
+            .ToListAsync(ct);
+
+        // Oldest first; at the same instant a change sorts before a comment (e.g. "created" before the first note).
+        return changes.Concat(comments)
+            .OrderBy(i => i.CreatedAt)
+            .ThenBy(i => i.Kind == ActivityKinds.Change ? 0 : 1)
+            .ThenBy(i => i.Id)
+            .ToList();
+    }
+
+    private async Task EnsureTicketExistsAsync(int ticketId, CancellationToken ct)
+    {
+        if (!await db.Tickets.AnyAsync(t => t.Id == ticketId, ct))
+        {
+            throw new NotFoundException($"Ticket {ticketId} was not found.");
+        }
+    }
+}
