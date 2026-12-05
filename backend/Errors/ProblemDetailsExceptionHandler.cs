@@ -23,13 +23,13 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
             ConflictException e => new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
-                Title = "This ticket was changed by someone else",
+                Title = e.Title,
                 Detail = e.Message,
             },
             DbUpdateConcurrencyException => new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
-                Title = "This ticket was changed by someone else",
+                Title = ConflictException.StaleTitle,
                 Detail = "Reload the ticket to see the latest version, then try again.",
             },
             RequestValidationException e => new ValidationProblemDetails(

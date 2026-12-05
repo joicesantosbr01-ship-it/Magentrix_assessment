@@ -9,6 +9,8 @@ public sealed class TicketRow
 {
     public required Ticket Ticket { get; init; }
     public bool HasActivity { get; init; }
+    public required string ProjectKey { get; init; }
+    public string? SprintName { get; init; }
 }
 
 /// <summary>
@@ -21,8 +23,28 @@ public static class TicketQueries
         tickets.Select(t => new TicketRow
         {
             Ticket = t,
-            HasActivity = t.Comments.Any() || t.Events.Any(e => e.Field != TicketFields.Created),
+            HasActivity = t.Comments.Any() ||
+                t.Events.Any(e => e.Field != TicketFields.Created && e.Field != TicketFields.Sprint),
+            ProjectKey = t.Project!.Key,
+            SprintName = t.Sprint != null ? t.Sprint.Name : null,
         });
+
+    /// <summary>Narrows to a sprint id, the project's active sprint, or the backlog; null when the value is not one of those.</summary>
+    public static IQueryable<Ticket>? InSprint(IQueryable<Ticket> tickets, string sprint)
+    {
+        var value = sprint.Trim();
+        if (string.Equals(value, TicketListQuery.NoSprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return tickets.Where(t => t.SprintId == null);
+        }
+
+        if (string.Equals(value, TicketListQuery.ActiveSprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return tickets.Where(t => t.Sprint != null && t.Sprint.State == SprintState.Active);
+        }
+
+        return int.TryParse(value, out var id) && id > 0 ? tickets.Where(t => t.SprintId == id) : null;
+    }
 
     public static IQueryable<Ticket> Filter(IQueryable<Ticket> tickets, TicketListQuery query, DateTime now)
     {
@@ -69,7 +91,7 @@ public static class TicketQueries
         TicketView.Unreviewed => tickets.Where(t =>
             t.Status == TicketStatus.Open &&
             !t.Comments.Any() &&
-            !t.Events.Any(e => e.Field != TicketFields.Created)),
+            !t.Events.Any(e => e.Field != TicketFields.Created && e.Field != TicketFields.Sprint)),
         TicketView.Overdue => tickets.Where(t =>
             t.FirstResponseAt == null &&
             (t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress) &&

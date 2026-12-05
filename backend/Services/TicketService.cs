@@ -15,14 +15,30 @@ public interface ITicketService
     Task DeleteAsync(int id, CancellationToken ct);
 }
 
-public sealed class TicketService(SupportDbContext db, ActivityRecorder activity, TimeProvider time) : ITicketService
+public sealed class TicketService(SupportDbContext db, IProjectService projects, ActivityRecorder activity, TimeProvider time)
+    : ITicketService
 {
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     public async Task<PagedResult<TicketResponse>> ListAsync(TicketListQuery query, CancellationToken ct)
     {
         var now = Now;
-        var filtered = TicketQueries.Filter(db.Tickets.AsNoTracking(), query, now);
+        var scoped = db.Tickets.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(query.Project))
+        {
+            var project = await projects.RequireAsync(query.Project, "project", ct);
+            scoped = scoped.Where(t => t.ProjectId == project.Id);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Sprint))
+        {
+            scoped = TicketQueries.InSprint(scoped, query.Sprint)
+                ?? throw new RequestValidationException(
+                    "sprint", $"'{query.Sprint}' is not a sprint id, 'active' or 'none'.");
+        }
+
+        var filtered = TicketQueries.Filter(scoped, query, now);
         var total = await filtered.CountAsync(ct);
 
         var rows = await TicketQueries.Project(TicketQueries.Sort(filtered, query, now))
@@ -30,7 +46,7 @@ public sealed class TicketService(SupportDbContext db, ActivityRecorder activity
             .Take(query.PageSize)
             .ToListAsync(ct);
 
-        var items = rows.Select(r => TicketMapper.ToResponse(r.Ticket, r.HasActivity, now)).ToList();
+        var items = rows.Select(r => TicketMapper.ToResponse(r, now)).ToList();
         return new PagedResult<TicketResponse>(items, total, query.Page, query.PageSize);
     }
 
@@ -40,15 +56,19 @@ public sealed class TicketService(SupportDbContext db, ActivityRecorder activity
             .SingleOrDefaultAsync(ct)
             ?? throw TicketNotFound(id);
 
-        return TicketMapper.ToResponse(row.Ticket, row.HasActivity, Now);
+        return TicketMapper.ToResponse(row, Now);
     }
 
     public async Task<TicketResponse> CreateAsync(CreateTicketRequest request, CancellationToken ct)
     {
         var now = Now;
         var priority = request.Priority!.Value;
+        var project = await projects.RequireAsync(request.ProjectKey, "projectKey", ct);
+        var sprint = request.SprintId is > 0 ? await SprintForAsync(project.Id, request.SprintId.Value, ct) : null;
         var ticket = new Ticket
         {
+            ProjectId = project.Id,
+            SprintId = sprint?.Id,
             Title = Normalize.Title(request.Title),
             Description = Normalize.Description(request.Description),
             CustomerName = Normalize.CustomerName(request.CustomerName),
@@ -66,7 +86,7 @@ public sealed class TicketService(SupportDbContext db, ActivityRecorder activity
         db.Tickets.Add(ticket);
         await db.SaveChangesAsync(ct);
 
-        return TicketMapper.ToResponse(ticket, hasActivity: false, now);
+        return await GetAsync(ticket.Id, ct);
     }
 
     public async Task<TicketResponse> UpdateAsync(int id, UpdateTicketRequest request, CancellationToken ct)
@@ -136,6 +156,17 @@ public sealed class TicketService(SupportDbContext db, ActivityRecorder activity
             ticket.Status = status;
         }
 
+        if (request.SprintId is { } requested && (requested == 0 ? null : (int?)requested) != ticket.SprintId)
+        {
+            var target = requested == 0 ? null : await SprintForAsync(ticket.ProjectId, requested, ct);
+            var current = ticket.SprintId is { } currentId
+                ? await db.Sprints.AsNoTracking().Where(s => s.Id == currentId).Select(s => s.Name).SingleAsync(ct)
+                : SprintService.Backlog;
+
+            activity.RecordSprintChange(ticket, current, target?.Name ?? SprintService.Backlog, now);
+            ticket.SprintId = target?.Id;
+        }
+
         if (ticket.Events.Count > eventsBefore)
         {
             ticket.UpdatedAt = now;
@@ -154,6 +185,24 @@ public sealed class TicketService(SupportDbContext db, ActivityRecorder activity
         {
             throw TicketNotFound(id);
         }
+    }
+
+    /// <summary>A ticket can only go into a planned or active sprint of its own project.</summary>
+    private async Task<Sprint> SprintForAsync(int projectId, int sprintId, CancellationToken ct)
+    {
+        var sprint = await db.Sprints.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sprintId, ct);
+        if (sprint is null || sprint.ProjectId != projectId)
+        {
+            throw new RequestValidationException("sprintId", "That sprint does not belong to this ticket's project.");
+        }
+
+        if (sprint.State == SprintState.Completed)
+        {
+            throw new ConflictException(
+                $"{sprint.Name} is completed, so tickets can no longer be added to it.", "Not possible for this sprint");
+        }
+
+        return sprint;
     }
 
     private static NotFoundException TicketNotFound(int id) => new($"Ticket {id} was not found.");

@@ -56,17 +56,18 @@ Ticket(+ ProjectId required, + SprintId nullable)      indexes on (ProjectId, St
 | POST | `/api/projects/{key}/sprints` | `{ name?, goal?, startDate?, endDate? }` → 201 Planned |
 | PATCH | `/api/sprints/{id}` | name, goal, dates; 409 if Completed |
 | POST | `/api/sprints/{id}/start` | `{ startDate, endDate }`; 409 if empty or another is Active |
-| POST | `/api/sprints/{id}/complete` | `{ moveOpenTo: "backlog" \| <sprintId> }`; returns the sprint and how many tickets moved |
+| POST | `/api/sprints/{id}/complete` | `{ moveOpenToSprintId? }` (omitted = backlog); returns the sprint and how many tickets moved |
 | DELETE | `/api/sprints/{id}` | Planned only → 204; tickets to backlog |
 | GET | `/api/tickets` | new `project=KEY` and `sprint=<id>\|active\|none` |
 | POST | `/api/tickets` | new required `projectKey`, optional `sprintId` |
 | PATCH | `/api/tickets/{id}` | new optional `sprintId`; `0` means backlog |
-| GET | `/api/dashboard/summary`, `/api/team` | new required `project=KEY` |
+| GET | `/api/dashboard/summary` | new required `project=KEY` (`/api/team` stays global: the team is one fixed list) |
 
 - `sprintId: 0` for "backlog" mirrors the existing `assignee: ""` convention, because a partial update cannot tell a missing JSON property from `null` without custom binding.
 - Ticket responses gain `projectKey`, `key`, `sprintId`, `sprintName`.
 - State rules (start, complete, delete, edit a completed sprint) throw the existing `ConflictException` → 409; bad input → 400 problem details, as today.
 - **Complete is one server operation**, not N client PATCHes: in one transaction it sets the sprint Completed, moves each Open or In progress ticket to the target, bumps each moved ticket's `Version`, and records one activity event per ticket. The client then reloads sprints and affected tickets. *Alternative:* client loops over tickets. Rejected: partial failure would leave a half-completed sprint.
+- Sprint moves are left out of the "unreviewed" test: planning a ticket into a sprint is not a response to the customer.
 - New code follows the existing layering: `ProjectsController` and `SprintsController` are thin; `IProjectService` and `ISprintService` hold the rules; `TicketQueries` gets the project and sprint filters; `TicketFields` gains `Sprint`, and `ActivityRecorder` records sprint names ("Backlog" for none).
 
 ### 3. Routes and navigation

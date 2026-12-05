@@ -25,4 +25,5 @@ public static class TicketFields
     public const string Assignee = "assignee";
     public const string CustomerName = "customerName";
     public const string CustomerEmail = "customerEmail";
+    public const string Sprint = "sprint";
 }

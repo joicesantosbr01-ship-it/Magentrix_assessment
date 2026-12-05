@@ -7,19 +7,20 @@ namespace SupportDashboard.Api.Services;
 
 public interface IDashboardService
 {
-    Task<DashboardSummary> GetSummaryAsync(CancellationToken ct);
+    Task<DashboardSummary> GetSummaryAsync(string? projectKey, CancellationToken ct);
 }
 
 /// <summary>
 /// Counts reuse <see cref="TicketQueries.InView"/>, so a tile's number always equals the number of
 /// tickets the list shows when that tile is selected.
 /// </summary>
-public sealed class DashboardService(SupportDbContext db, TimeProvider time) : IDashboardService
+public sealed class DashboardService(SupportDbContext db, IProjectService projects, TimeProvider time) : IDashboardService
 {
-    public async Task<DashboardSummary> GetSummaryAsync(CancellationToken ct)
+    public async Task<DashboardSummary> GetSummaryAsync(string? projectKey, CancellationToken ct)
     {
+        var project = await projects.RequireAsync(projectKey, "project", ct);
         var now = time.GetUtcNow().UtcDateTime;
-        var tickets = db.Tickets.AsNoTracking();
+        var tickets = db.Tickets.AsNoTracking().Where(t => t.ProjectId == project.Id);
 
         var byStatus = await tickets
             .GroupBy(t => t.Status)

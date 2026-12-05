@@ -4,7 +4,8 @@ using SupportDashboard.Api.Services;
 namespace SupportDashboard.Api.Data;
 
 /// <summary>
-/// Fills an empty database with about 60 realistic tickets spread over the last two weeks.
+/// Fills an empty database with three projects, their sprints and about 60 realistic tickets spread over
+/// the last two weeks.
 /// Dates are relative to "now", so whenever the app is started the dashboard has fresh unreviewed,
 /// overdue and due-soon work to show. A fixed random seed keeps the data the same between runs.
 /// History is built through the same rules the API uses (status changes and comments set the first
@@ -78,7 +79,7 @@ public static class SeedData
 
     public static void EnsureSeeded(SupportDbContext db, TimeProvider time)
     {
-        if (db.Tickets.Any())
+        if (db.Projects.Any())
         {
             return;
         }
@@ -86,9 +87,101 @@ public static class SeedData
         var now = time.GetUtcNow().UtcDateTime;
         var builder = new HistoryBuilder(now);
 
-        db.Tickets.AddRange(Showcase(builder));
-        db.Tickets.AddRange(History(builder, new Random(20261205), count: 46));
+        var tickets = Showcase(builder).Concat(History(builder, new Random(20261205), count: 46)).ToList();
+
+        var billing = new Project { Key = "BILL", Name = "Billing", CreatedAt = now.AddDays(-60) };
+        var technical = new Project { Key = "TECH", Name = "Technical", CreatedAt = now.AddDays(-60) };
+        var accounts = new Project { Key = "ACCT", Name = "Accounts", CreatedAt = now.AddDays(-45) };
+
+        foreach (var ticket in tickets)
+        {
+            ticket.Project = ProjectFor(ticket.Title, billing, technical, accounts);
+        }
+
+        PlanSprints(billing, tickets, now, running: true,
+            activeGoal: "Clear the refund and invoice queue before month end",
+            plannedGoal: "Self-service billing changes");
+        PlanSprints(technical, tickets, now, running: true,
+            activeGoal: "Stabilise webhooks and exports after the December release",
+            plannedGoal: "Performance of the afternoon peak");
+        // Accounts has only a planned sprint, so the "no active sprint" board and the Start flow are visible on first run.
+        PlanSprints(accounts, tickets, now, running: false,
+            activeGoal: null,
+            plannedGoal: "Sign-in problems: SSO, two-factor and password resets");
+
+        db.Projects.AddRange(billing, technical, accounts);
+        db.Tickets.AddRange(tickets);
         db.SaveChanges();
+    }
+
+    private static readonly string[] BillingWords =
+        ["refund", "charged", "invoice", "billing", "discount", "vat", "plan", "seat", "checkout"];
+
+    private static readonly string[] AccountWords =
+        ["password", "login", "sso", "two-factor", "two-step", "verification", "invite", "owner", "team member", "logs me out"];
+
+    private static Project ProjectFor(string title, Project billing, Project technical, Project accounts)
+    {
+        var lower = title.ToLowerInvariant();
+        if (BillingWords.Any(lower.Contains))
+        {
+            return billing;
+        }
+
+        return AccountWords.Any(lower.Contains) ? accounts : technical;
+    }
+
+    /// <summary>
+    /// Gives a project a finished sprint, a running one and a planned one (or only a planned one), and leaves the
+    /// rest in the backlog. Sprint dates are relative to now so "days left" always reads sensibly.
+    /// </summary>
+    private static void PlanSprints(Project project, List<Ticket> all, DateTime now, bool running, string? activeGoal, string plannedGoal)
+    {
+        var today = DateOnly.FromDateTime(now);
+        var mine = all.Where(t => t.Project == project).OrderBy(t => t.CreatedAt).ToList();
+        var done = mine.Where(t => t.Status is TicketStatus.Resolved or TicketStatus.Closed).ToList();
+        var open = mine.Where(t => t.Status is TicketStatus.Open or TicketStatus.InProgress).OrderByDescending(t => t.CreatedAt).ToList();
+        var number = 1;
+
+        Sprint Add(SprintState state, string? goal, DateOnly? start, DateOnly? end, IEnumerable<Ticket> tickets, DateTime? completedAt = null)
+        {
+            var sprint = new Sprint
+            {
+                Project = project,
+                Name = $"Sprint {number++}",
+                Goal = goal,
+                StartDate = start,
+                EndDate = end,
+                State = state,
+                CreatedAt = now.AddDays(-30 + number),
+                CompletedAt = completedAt,
+            };
+            foreach (var ticket in tickets)
+            {
+                ticket.Sprint = sprint;
+            }
+
+            project.Sprints.Add(sprint);
+            return sprint;
+        }
+
+        if (running)
+        {
+            // The oldest finished work went out in the previous sprint.
+            Add(SprintState.Completed, "Catch up on the autumn backlog", today.AddDays(-24), today.AddDays(-10),
+                done.Take(done.Count / 2), completedAt: now.AddDays(-10));
+
+            // The running sprint holds the recent finished work and most of what is in flight.
+            var inFlight = open.Take(Math.Max(3, open.Count / 2)).ToList();
+            Add(SprintState.Active, activeGoal, today.AddDays(-9), today.AddDays(5),
+                done.Skip(done.Count / 2).Take(6).Concat(inFlight));
+
+            Add(SprintState.Planned, plannedGoal, null, null, open.Skip(inFlight.Count).Take(2));
+        }
+        else
+        {
+            Add(SprintState.Planned, plannedGoal, null, null, open.Take(4));
+        }
     }
 
     /// <summary>Hand-made tickets that guarantee every tile and badge has an example.</summary>

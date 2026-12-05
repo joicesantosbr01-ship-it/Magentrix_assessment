@@ -1,17 +1,46 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using SupportDashboard.Api.Contracts;
 using SupportDashboard.Api.Domain;
 
 namespace SupportDashboard.Api.Data;
 
 public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbContext(options)
 {
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<Sprint> Sprints => Set<Sprint>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Comment> Comments => Set<Comment>();
     public DbSet<TicketEvent> TicketEvents => Set<TicketEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Project>(project =>
+        {
+            project.Property(p => p.Key).HasMaxLength(ProjectRules.KeyMax).IsRequired();
+            project.Property(p => p.Name).HasMaxLength(ProjectRules.NameMax).IsRequired();
+            project.HasIndex(p => p.Key).IsUnique();
+
+            project.HasMany(p => p.Tickets).WithOne(t => t.Project!)
+                .HasForeignKey(t => t.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            project.HasMany(p => p.Sprints).WithOne(s => s.Project!)
+                .HasForeignKey(s => s.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Sprint>(sprint =>
+        {
+            sprint.Property(s => s.Name).HasMaxLength(SprintRules.NameMax).IsRequired();
+            sprint.Property(s => s.Goal).HasMaxLength(SprintRules.GoalMax);
+
+            sprint.HasMany(s => s.Tickets).WithOne(t => t.Sprint)
+                .HasForeignKey(t => t.SprintId).OnDelete(DeleteBehavior.SetNull);
+
+            // The database itself refuses a second active sprint, so two simultaneous "start" requests cannot both win.
+            sprint.HasIndex(s => s.ProjectId).HasFilter("\"State\" = 1").IsUnique()
+                .HasDatabaseName("IX_Sprints_OneActivePerProject");
+            sprint.HasIndex(s => new { s.ProjectId, s.State });
+        });
+
         modelBuilder.Entity<Ticket>(ticket =>
         {
             ticket.Property(t => t.Title).HasMaxLength(120).IsRequired();
@@ -26,6 +55,8 @@ public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbCo
             ticket.HasMany(t => t.Events).WithOne(e => e.Ticket!)
                 .HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
 
+            ticket.HasIndex(t => new { t.ProjectId, t.Status });
+            ticket.HasIndex(t => t.SprintId);
             ticket.HasIndex(t => t.Status);
             ticket.HasIndex(t => t.Priority);
             ticket.HasIndex(t => t.CreatedAt);

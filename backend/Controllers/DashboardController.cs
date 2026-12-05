@@ -9,10 +9,12 @@ namespace SupportDashboard.Api.Controllers;
 [Produces("application/json")]
 public sealed class DashboardController(IDashboardService dashboard) : ControllerBase
 {
-    /// <summary>Counts by status, needs-attention counts and team workload for the morning view.</summary>
+    /// <summary>Counts by status, needs-attention counts and team workload for one project.</summary>
     [HttpGet("dashboard/summary")]
     [ProducesResponseType<DashboardSummary>(StatusCodes.Status200OK)]
-    public Task<DashboardSummary> Summary(CancellationToken ct) => dashboard.GetSummaryAsync(ct);
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public Task<DashboardSummary> Summary([FromQuery] string? project, CancellationToken ct) =>
+        dashboard.GetSummaryAsync(project, ct);
 
     /// <summary>People tickets can be assigned to.</summary>
     [HttpGet("team")]

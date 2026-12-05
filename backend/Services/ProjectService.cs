@@ -1,0 +1,80 @@
+using Microsoft.EntityFrameworkCore;
+using SupportDashboard.Api.Contracts;
+using SupportDashboard.Api.Data;
+using SupportDashboard.Api.Domain;
+using SupportDashboard.Api.Errors;
+
+namespace SupportDashboard.Api.Services;
+
+public interface IProjectService
+{
+    Task<IReadOnlyList<ProjectResponse>> ListAsync(CancellationToken ct);
+    Task<ProjectResponse> GetAsync(string key, CancellationToken ct);
+    Task<ProjectResponse> CreateAsync(CreateProjectRequest request, CancellationToken ct);
+
+    /// <summary>Resolves a project named in a request body or query string; a missing or unknown key is a 400.</summary>
+    Task<Project> RequireAsync(string? key, string field, CancellationToken ct);
+}
+
+public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IProjectService
+{
+    public async Task<IReadOnlyList<ProjectResponse>> ListAsync(CancellationToken ct) =>
+        await ToResponse(db.Projects.AsNoTracking().OrderBy(p => p.Name)).ToListAsync(ct);
+
+    public async Task<ProjectResponse> GetAsync(string key, CancellationToken ct)
+    {
+        var normalized = NormalizeKey(key);
+        return await ToResponse(db.Projects.AsNoTracking().Where(p => p.Key == normalized)).SingleOrDefaultAsync(ct)
+            ?? throw new NotFoundException($"Project '{key}' was not found.");
+    }
+
+    public async Task<ProjectResponse> CreateAsync(CreateProjectRequest request, CancellationToken ct)
+    {
+        var name = request.Name?.Trim() ?? string.Empty;
+        if (name.Length is < ProjectRules.NameMin or > ProjectRules.NameMax)
+        {
+            throw new RequestValidationException("name", ProjectRules.NameMessage);
+        }
+
+        var key = NormalizeKey(request.Key);
+        if (key.Length is < ProjectRules.KeyMin or > ProjectRules.KeyMax || !key.All(c => c is >= 'A' and <= 'Z'))
+        {
+            throw new RequestValidationException("key", ProjectRules.KeyMessage);
+        }
+
+        if (await db.Projects.AnyAsync(p => p.Key == key, ct))
+        {
+            throw new ConflictException($"The key {key} is already in use by another project.", "Key already in use");
+        }
+
+        var project = new Project { Key = key, Name = name, CreatedAt = time.GetUtcNow().UtcDateTime };
+        db.Projects.Add(project);
+        await db.SaveChangesAsync(ct);
+
+        return new ProjectResponse(project.Id, project.Key, project.Name, 0, null, project.CreatedAt);
+    }
+
+    public async Task<Project> RequireAsync(string? key, string field, CancellationToken ct)
+    {
+        var normalized = NormalizeKey(key);
+        if (normalized.Length == 0)
+        {
+            throw new RequestValidationException(field, "A project is required.");
+        }
+
+        return await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Key == normalized, ct)
+            ?? throw new RequestValidationException(field, $"Project '{key!.Trim()}' does not exist.");
+    }
+
+    /// <summary>Keys are stored in capitals, so lookups from URLs work in any letter case.</summary>
+    private static string NormalizeKey(string? key) => key?.Trim().ToUpperInvariant() ?? string.Empty;
+
+    private static IQueryable<ProjectResponse> ToResponse(IQueryable<Project> projects) =>
+        projects.Select(p => new ProjectResponse(
+            p.Id,
+            p.Key,
+            p.Name,
+            p.Tickets.Count(t => t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress),
+            p.Sprints.Where(s => s.State == SprintState.Active).Select(s => s.Name).FirstOrDefault(),
+            p.CreatedAt));
+}

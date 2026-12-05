@@ -5,8 +5,13 @@ namespace SupportDashboard.Api.Services;
 
 public static class TicketMapper
 {
-    public static TicketResponse ToResponse(Ticket ticket, bool hasActivity, DateTime now)
+    /// <summary>
+    /// Planning a ticket into a sprint does not count as reviewing it, so sprint moves are left out of
+    /// <see cref="TicketRow.HasActivity"/>.
+    /// </summary>
+    public static TicketResponse ToResponse(TicketRow row, DateTime now)
     {
+        var ticket = row.Ticket;
         var response = ResponseTargets.Evaluate(ticket, now);
         return new TicketResponse(
             ticket.Id,
@@ -23,7 +28,11 @@ public static class TicketMapper
             ticket.FirstResponseAt,
             response.State,
             response.Label,
-            IsUnreviewed: ticket.Status == TicketStatus.Open && !hasActivity,
-            ticket.Version);
+            IsUnreviewed: ticket.Status == TicketStatus.Open && !row.HasActivity,
+            ticket.Version,
+            row.ProjectKey,
+            Key: $"{row.ProjectKey}-{ticket.Id}",
+            ticket.SprintId,
+            row.SprintName);
     }
 }

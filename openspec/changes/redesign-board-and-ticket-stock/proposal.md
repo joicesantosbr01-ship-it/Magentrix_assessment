@@ -19,7 +19,7 @@ This change adds projects, sprints and a drag-and-drop board, and replaces the v
 - Replace Inter and Space Grotesk with **Bricolage Grotesque** (headings and figures) and **Atkinson Hyperlegible Next** (text), self-hosted.
 - Replace the dark sidebar with a **top bar** (product name, project switcher, Board / Backlog / Tickets tabs, current user). Replace the four KPI cards with one **attention strip**, and the Team workload card with **assignee quick filters**.
 - Restyle the ticket detail page, dialogs, toasts, forms, empty, loading and error states to the same system.
-- **BREAKING:** `POST /api/tickets` requires `projectKey`; `GET /api/dashboard/summary` and `GET /api/team` figures are per project (`project` parameter). The dashboard at `/` is replaced by project pages under `/projects/{key}/…`; `/` redirects to the last project used. The local SQLite file must be deleted once so it is re-created with the new tables and seed data.
+- **BREAKING:** `POST /api/tickets` requires `projectKey`; `GET /api/dashboard/summary` figures are per project (required `project` parameter). The dashboard at `/` is replaced by project pages under `/projects/{key}/…`; `/` redirects to the last project used. The local SQLite file must be deleted once so it is re-created with the new tables and seed data.
 
 ## Capabilities
 

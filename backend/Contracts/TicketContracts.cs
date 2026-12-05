@@ -20,7 +20,12 @@ public sealed record TicketResponse(
     ResponseState ResponseState,
     string ResponseLabel,
     bool IsUnreviewed,
-    int Version);
+    int Version,
+    string ProjectKey,
+    /// <summary>Project key + id, e.g. BILL-12. For display; the numeric id is what API paths use.</summary>
+    string Key,
+    int? SprintId,
+    string? SprintName);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
@@ -45,6 +50,13 @@ public static class TicketRules
 
 public sealed class CreateTicketRequest
 {
+    /// <summary>The project the ticket belongs to. It cannot be changed afterwards.</summary>
+    [Required(ErrorMessage = "A project is required.")]
+    public string? ProjectKey { get; init; }
+
+    /// <summary>Optional planned or active sprint of that project; omitted means the backlog.</summary>
+    public int? SprintId { get; init; }
+
     [Required(ErrorMessage = TicketRules.TitleMessage)]
     [StringLength(TicketRules.TitleMax, MinimumLength = TicketRules.TitleMin, ErrorMessage = TicketRules.TitleMessage)]
     public string? Title { get; init; }
@@ -72,7 +84,8 @@ public sealed class CreateTicketRequest
 }
 
 /// <summary>
-/// Partial update: a null property means "leave unchanged". To unassign, send an empty string for Assignee.
+/// Partial update: a null property means "leave unchanged". To unassign, send an empty string for Assignee;
+/// to move the ticket to the backlog, send 0 for SprintId.
 /// Version is the version the client last saw; a mismatch is rejected with 409.
 /// </summary>
 public sealed class UpdateTicketRequest
@@ -98,6 +111,10 @@ public sealed class UpdateTicketRequest
     [StringLength(TicketRules.EmailMax, ErrorMessage = TicketRules.EmailMessage)]
     [RegularExpression(TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
     public string? CustomerEmail { get; init; }
+
+    /// <summary>A planned or active sprint of the ticket's project, or 0 for the backlog.</summary>
+    [Range(0, int.MaxValue)]
+    public int? SprintId { get; init; }
 
     [Required(ErrorMessage = "Version is required.")]
     public int? Version { get; init; }

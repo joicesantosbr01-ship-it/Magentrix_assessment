@@ -8,21 +8,21 @@
 
 ## 2. Backend: projects
 
-- [ ] 2.1 Add `Project` (Id, Key, Name, CreatedAt) with a unique index on Key, add required `Ticket.ProjectId` with an index on (ProjectId, Status), and configure both in `SupportDbContext`
-- [ ] 2.2 Add `IProjectService`, contracts and `ProjectsController`: list (with active-ticket count and active sprint name), get by key (case-insensitive), create with validation (name 3–60, key 2–6 capitals, 409 on duplicate)
-- [ ] 2.3 Require `projectKey` on ticket create, ignore it on update, add `project` to `TicketListQuery` and `TicketQueries`, and return `projectKey` and `key` from `TicketMapper`
-- [ ] 2.4 Require `project` on `GET /dashboard/summary` and `GET /team` and scope `DashboardService` to it (400 when missing or unknown)
-- [ ] 2.5 Update the shared test helper to create a project first and fix the existing tests; add tests for project create/list/get/validation/duplicate key, project filtering, unknown project, and per-project summary figures
+- [x] 2.1 Add `Project` (Id, Key, Name, CreatedAt) with a unique index on Key, add required `Ticket.ProjectId` with an index on (ProjectId, Status), and configure both in `SupportDbContext`
+- [x] 2.2 Add `IProjectService`, contracts and `ProjectsController`: list (with active-ticket count and active sprint name), get by key (case-insensitive), create with validation (name 3–60, key 2–6 capitals, 409 on duplicate)
+- [x] 2.3 Require `projectKey` on ticket create, ignore it on update, add `project` to `TicketListQuery` and `TicketQueries`, and return `projectKey` and `key` from `TicketMapper`
+- [x] 2.4 Require `project` on `GET /dashboard/summary` and scope `DashboardService` to it (400 when missing or unknown); `GET /team` stays global because the team is one fixed list
+- [x] 2.5 Update the shared test helper to create a project first and fix the existing tests; add tests for project create/list/get/validation/duplicate key, project filtering, unknown project, and per-project summary figures
 
 ## 3. Backend: sprints
 
-- [ ] 3.1 Add `Sprint` (ProjectId, Name, Goal, StartDate, EndDate, State, CreatedAt, CompletedAt) and nullable `Ticket.SprintId` with an index; add the unique filtered index allowing one Active sprint per project
-- [ ] 3.2 Add `ISprintService`, contracts and `SprintsController`: list for a project with total/done counts and the specified order; create (default name "Sprint N"); patch name, goal and dates (409 when Completed, 400 when end is not after start); delete Planned only, returning tickets to the backlog
-- [ ] 3.3 Implement start (409 when empty or another sprint is Active) and complete (`moveOpenTo` backlog or a Planned sprint of the same project) in one transaction that bumps each moved ticket's version
-- [ ] 3.4 Accept `sprintId` on ticket create and update (`0` = backlog) with the project and state checks, add `sprint=<id>|active|none` to the list query, and return `sprintId` and `sprintName` on tickets
-- [ ] 3.5 Add `TicketFields.Sprint` and record sprint changes in `ActivityRecorder` with sprint names ("Backlog" for none), including tickets moved by complete and delete
-- [ ] 3.6 Add tests: lifecycle happy path; each 409 and 400 rule; complete with both targets and with nothing unfinished; one-active-sprint rule; sprint filters; stale-version sprint change; activity events for manual and bulk moves
-- [ ] 3.7 Rewrite `SeedData` for three projects, sprints in every state and time-relative sprint dates (design Decision 14); update the `.http`/Swagger descriptions; verify `dotnet test` passes and first run shows three projects
+- [x] 3.1 Add `Sprint` (ProjectId, Name, Goal, StartDate, EndDate, State, CreatedAt, CompletedAt) and nullable `Ticket.SprintId` with an index; add the unique filtered index allowing one Active sprint per project
+- [x] 3.2 Add `ISprintService`, contracts and `SprintsController`: list for a project with total/done counts and the specified order; create (default name "Sprint N"); patch name, goal and dates (409 when Completed, 400 when end is not after start); delete Planned only, returning tickets to the backlog
+- [x] 3.3 Implement start (409 when empty or another sprint is Active) and complete (`moveOpenTo` backlog or a Planned sprint of the same project) in one transaction that bumps each moved ticket's version
+- [x] 3.4 Accept `sprintId` on ticket create and update (`0` = backlog) with the project and state checks, add `sprint=<id>|active|none` to the list query, and return `sprintId` and `sprintName` on tickets
+- [x] 3.5 Add `TicketFields.Sprint` and record sprint changes in `ActivityRecorder` with sprint names ("Backlog" for none), including tickets moved by complete and delete
+- [x] 3.6 Add tests: lifecycle happy path; each 409 and 400 rule; complete with both targets and with nothing unfinished; one-active-sprint rule; sprint filters; stale-version sprint change; activity events for manual and bulk moves
+- [x] 3.7 Rewrite `SeedData` for three projects, sprints in every state and time-relative sprint dates (design Decision 14); update the `.http`/Swagger descriptions; verify `dotnet test` passes and first run shows three projects
 
 ## 4. Frontend: projects and routing
 

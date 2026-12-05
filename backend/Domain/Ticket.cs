@@ -20,6 +20,15 @@ public enum TicketPriority
 public class Ticket
 {
     public int Id { get; set; }
+
+    /// <summary>Set when the ticket is created and never changed.</summary>
+    public int ProjectId { get; set; }
+    public Project? Project { get; set; }
+
+    /// <summary>Null means the ticket is in its project's backlog.</summary>
+    public int? SprintId { get; set; }
+    public Sprint? Sprint { get; set; }
+
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public TicketStatus Status { get; set; } = TicketStatus.Open;

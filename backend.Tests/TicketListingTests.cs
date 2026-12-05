@@ -24,6 +24,7 @@ public class TicketListingTests : ApiTestBase
         var created = Now.AddHours(-hoursAgo);
         var ticket = new Ticket
         {
+            ProjectId = ProjectId,
             Title = title,
             Description = description,
             Status = status,
