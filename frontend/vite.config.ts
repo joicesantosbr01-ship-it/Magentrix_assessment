@@ -15,7 +15,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:5080',
+        // Override with VITE_API_PROXY=http://localhost:5081 to point at another API instance.
+        target: process.env.VITE_API_PROXY ?? 'http://localhost:5080',
         changeOrigin: true,
       },
     },

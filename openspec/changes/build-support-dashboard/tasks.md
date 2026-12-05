@@ -57,11 +57,11 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 8. Ticket list on the dashboard
 
-- [ ] 8.1 Implement `useListQuery()` (typed parse of `route.query`, invalid values ignored, push for filters/sort/page, replace for debounced search, page reset on filter change) with unit tests for the URL round-trip
-- [ ] 8.2 Implement `ticketsStore`: tickets by id, list ids, total, loading/error state, `fetchList` with `AbortController` and latest-request guard; unit-test that a slow older response never overwrites a newer one
-- [ ] 8.3 Build TicketFilters (search, status segmented control, priority, assignee, sort), TicketTable/TicketRow with StatusBadge, PriorityIndicator (label + bars), ResponseBadge, AssigneeChip, Unreviewed tag and row actions (view, edit, delete), and Pagination
-- [ ] 8.4 Wire loading skeleton, empty state with Clear all filters, and error state with Try again (keeping filters); verify each by browser check: stopping the API shows the error state, a nonsense search shows the empty state
-- [ ] 8.5 Verify in the browser the ticket-listing UI scenarios: URL is shareable, back button restores filters, search updates ~300 ms after typing
+- [x] 8.1 Implement `useListQuery()` (typed parse of `route.query`, invalid values ignored, push for filters/sort/page, replace for debounced search, page reset on filter change) with unit tests for the URL round-trip
+- [x] 8.2 Implement `ticketsStore`: tickets by id, list ids, total, loading/error state, `fetchList` with `AbortController` and latest-request guard; unit-test that a slow older response never overwrites a newer one
+- [x] 8.3 Build TicketFilters (search, status segmented control, priority, assignee, sort), TicketTable/TicketRow with StatusBadge, PriorityIndicator (label + bars), ResponseBadge, AssigneeChip, Unreviewed tag and row actions (view, edit, delete), and Pagination
+- [x] 8.4 Wire loading skeleton, empty state with Clear all filters, and error state with Try again (keeping filters); verify each by browser check: stopping the API shows the error state, a nonsense search shows the empty state
+- [x] 8.5 Verify in the browser the ticket-listing UI scenarios: URL is shareable, back button restores filters, search updates ~300 ms after typing
 
 ## 9. Inline updates and delete with undo
 

@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import { computed, useId } from 'vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
+import SegmentedControl from '@/components/ui/SegmentedControl.vue'
+import { controlClasses } from '@/components/ui/controlClasses'
+import { MAX_SEARCH_LENGTH, defaultSortDir } from '@/composables/useListQuery'
+import {
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  type SortDirection,
+  type TicketListQuery,
+  type TicketPriority,
+  type TicketSort,
+  type TicketStatus,
+} from '@/types/ticket'
+import { PRIORITY_LABELS, STATUS_LABELS } from '@/utils/labels'
+
+const { query, searchText, team, filtersActive } = defineProps<{
+  query: TicketListQuery
+  /** What is typed in the search box (it reaches `query.search` after a pause). */
+  searchText: string
+  team: readonly string[]
+  filtersActive: boolean
+}>()
+
+const emit = defineEmits<{
+  search: [text: string]
+  change: [changes: Partial<TicketListQuery>]
+  clear: []
+}>()
+
+const searchId = useId()
+
+type StatusChoice = TicketStatus | 'All' | 'Several'
+const statusOptions: { value: StatusChoice; label: string }[] = [
+  { value: 'All', label: 'All' },
+  ...TICKET_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
+]
+const status = computed<StatusChoice>({
+  // A shared URL can hold several statuses; then no single chip is pressed.
+  get: () => (query.status.length === 0 ? 'All' : query.status.length === 1 ? query.status[0]! : 'Several'),
+  set: (value) => emit('change', { status: value === 'All' || value === 'Several' ? [] : [value] }),
+})
+
+const priorityOptions: SelectOption<TicketPriority | ''>[] = [
+  { value: '', label: 'Any priority' },
+  ...TICKET_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] })),
+]
+const priority = computed<TicketPriority | ''>({
+  get: () => (query.priority.length === 1 ? query.priority[0]! : ''),
+  set: (value) => emit('change', { priority: value ? [value] : [] }),
+})
+
+const assigneeOptions = computed<SelectOption<string>[]>(() => {
+  const names = new Set(team)
+  // Keep a name from a shared URL selectable even if the team list hasn't loaded.
+  if (query.assignee && query.assignee !== 'none') names.add(query.assignee)
+  return [
+    { value: '', label: 'Anyone' },
+    { value: 'none', label: 'Unassigned' },
+    ...[...names].map((name) => ({ value: name, label: name })),
+  ]
+})
+const assignee = computed<string>({
+  get: () => query.assignee ?? '',
+  set: (value) => emit('change', { assignee: value || null }),
+})
+
+type SortKey = `${TicketSort}:${SortDirection}`
+const SORT_OPTIONS: SelectOption<SortKey>[] = [
+  { value: 'Urgency:Asc', label: 'Most urgent first' },
+  { value: 'Created:Desc', label: 'Newest first' },
+  { value: 'Created:Asc', label: 'Oldest first' },
+  { value: 'Updated:Desc', label: 'Recently updated' },
+  { value: 'Priority:Desc', label: 'Priority: high to low' },
+  { value: 'Priority:Asc', label: 'Priority: low to high' },
+  { value: 'Status:Asc', label: 'Status: open first' },
+  { value: 'Status:Desc', label: 'Status: closed first' },
+]
+const sortKey = computed<SortKey>({
+  get: () => `${query.sortBy}:${query.sortDir ?? defaultSortDir(query.sortBy)}` as SortKey,
+  set: (key: SortKey) => {
+    const [sortBy, sortDir] = key.split(':') as [TicketSort, SortDirection]
+    emit('change', { sortBy, sortDir: sortDir === defaultSortDir(sortBy) ? null : sortDir })
+  },
+})
+const sortOptions = computed(() =>
+  SORT_OPTIONS.some((o) => o.value === sortKey.value)
+    ? SORT_OPTIONS
+    : [...SORT_OPTIONS, { value: sortKey.value, label: `${query.sortBy} (${query.sortDir})` }],
+)
+</script>
+
+<template>
+  <div class="flex flex-col gap-3" role="search" aria-label="Filter tickets">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="relative min-w-56 flex-1">
+        <label :for="searchId" class="sr-only">Search tickets</label>
+        <AppIcon name="search" :size="16" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint" />
+        <input
+          :id="searchId"
+          :value="searchText"
+          type="search"
+          :maxlength="MAX_SEARCH_LENGTH"
+          placeholder="Search title, description or customer…"
+          autocomplete="off"
+          :class="[controlClasses(false), 'h-[42px] pl-9']"
+          @input="emit('search', ($event.target as HTMLInputElement).value)"
+        />
+      </div>
+      <div class="min-w-36 flex-1 sm:w-40 sm:flex-none">
+        <BaseSelect v-model="priority" label="Priority" hide-label :options="priorityOptions" />
+      </div>
+      <div class="min-w-36 flex-1 sm:w-40 sm:flex-none">
+        <BaseSelect v-model="assignee" label="Assignee" hide-label :options="assigneeOptions" />
+      </div>
+      <div class="min-w-48 flex-1 sm:w-52 sm:flex-none">
+        <BaseSelect v-model="sortKey" label="Sort by" hide-label :options="sortOptions" />
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SegmentedControl v-model="status" label="Status" :options="statusOptions" size="sm" />
+      <BaseButton v-if="filtersActive" variant="ghost" size="sm" icon="x" @click="emit('clear')">Clear all filters</BaseButton>
+    </div>
+  </div>
+</template>

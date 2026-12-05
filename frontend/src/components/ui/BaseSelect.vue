@@ -10,18 +10,19 @@ export interface SelectOption<V extends string> {
 
 const model = defineModel<T>({ required: true })
 
-const { label, options, error, disabled = false } = defineProps<{
+const { label, options, error, disabled = false, hideLabel = false } = defineProps<{
   label: string
   options: readonly SelectOption<T>[]
   error?: string
   disabled?: boolean
+  hideLabel?: boolean
 }>()
 
 const id = useId()
 </script>
 
 <template>
-  <FormField :id="id" :label="label" :error="error">
+  <FormField :id="id" :label="label" :error="error" :hide-label="hideLabel">
     <template #default="{ describedBy, invalid }">
       <select
         :id="id"
