@@ -1,6 +1,6 @@
 # Customer Support Dashboard
 
-A mini support desk for support managers: see what needs attention at a glance, then triage, update, comment on and delete tickets. Built for the Magentrix take-home assignment.
+A support desk for support managers: tickets are grouped into projects, planned into sprints, worked on a drag-and-drop board, and triaged from a list that says what needs attention. Built for the Magentrix take-home assignment.
 
 - **Backend:** ASP.NET Core Web API on .NET 10 (C#), EF Core with SQLite.
 - **Frontend:** Vue 3 single-page app (`<script setup>`, TypeScript) with Tailwind CSS v4, Pinia and Vue Router.
@@ -20,18 +20,18 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. On first start the API creates `backend/supportdesk.db` and fills it with 60 realistic tickets, so the dashboard already has something in every tile.
+Open http://localhost:5173. On first start the API creates `backend/supportdesk.db` and fills it with three projects (Billing, Technical, Accounts), their sprints and about 60 realistic tickets. Billing and Technical have a running sprint, so their boards have cards; Accounts has only a planned sprint, so you can try the whole cycle there: plan, start, work the board, complete.
 
-**Reset the data:** stop the API, delete `backend/supportdesk.db*`, and start it again. Seed data is generated relative to the current time, so "overdue" and "due soon" examples are always current after a reset.
+**Reset the data:** stop the API, delete `backend/supportdesk.db*`, and start it again. Seed data is generated relative to the current time, so "overdue", "due soon" and "5 days left" are always current after a reset. **If you ran an earlier version of this project, delete the database file once:** the schema gained projects and sprints, and there are no migrations (see "What I'd improve").
 
 **Point the frontend at another API port:** `VITE_API_PROXY=http://localhost:5081 npm run dev`.
 
 ### Tests and checks
 
 ```bash
-dotnet test                 # from the repo root: 94 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
+dotnet test                 # from the repo root: 133 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
 cd frontend
-npm test                    # 83 unit/component tests (Vitest + Vue Test Utils)
+npm test                    # 164 unit/component tests (Vitest + Vue Test Utils)
 npm run build               # type-checks with vue-tsc, then builds
 ```
 
@@ -41,23 +41,44 @@ npm run build               # type-checks with vue-tsc, then builds
 
 | Requirement | Where |
 |---|---|
-| Create, view, update, delete tickets | **New ticket** dialog; ticket detail page (edit title, description and customer; change status, priority, assignee); delete from the list or detail page |
-| List with sorting by created date, priority, status | Sort menu: most urgent, newest/oldest, recently updated, priority, status |
-| Filter by status, priority, text search | Status chips, priority and assignee menus, search box (title, description, customer name and email) |
+| Create, view, update, delete tickets | **New ticket** dialog; ticket page (edit title, description and customer; change status, priority, assignee, sprint); delete from the list, the board or the ticket page |
+| List with sorting by created date, priority, status | **Tickets** page of a project. Sort menu: most urgent, newest/oldest, recently updated, priority, status |
+| Filter by status, priority, text search | Status chips, priority and sprint menus, assignee quick filters, search box (title, description, customer name and email) |
 | Ticket detail with comments and history | Activity timeline with All / Comments / Changes tabs and a comment box |
-| Delete with confirmation | Confirmation dialog that names the ticket |
+| Delete with confirmation | Confirmation dialog that names the ticket, then 5 seconds to Undo |
 | Updates show immediately | Changes apply instantly and are reconciled with the server; failures roll back with a message |
-| Loading and empty states | Skeleton rows, "No tickets match these filters" with Clear all filters, error state with Try again |
-| Validation and error handling | Same rules in the form and the API; RFC 7807 problem details with correct status codes |
+| Loading and empty states | Skeletons, "No tickets match these filters" with Clear all filters, "No active sprint", error states with Try again |
+| Validation and error handling | Same rules in the forms and the API; RFC 7807 problem details with correct status codes |
 
-### Dashboard overview
+### Projects
 
-The brief describes a dashboard for monitoring ticket status. The landing page answers "what needs me now?":
+Every ticket belongs to one project and is shown with the project's key, like `BILL-24`. The switcher in the top bar changes project and keeps you on the same page (Board, Backlog or Tickets). Opening `/` returns to the project you used last. Projects are created from the switcher: the key is suggested from the name.
 
-- **Needs-attention tiles:** Unreviewed, Past response target, High priority open and Unassigned. Click a tile to filter the list; click it again to clear the filter.
-- **Tickets by status:** a proportional bar plus clickable counts.
-- **Team workload:** active tickets per person, and for Unassigned, with how many are High priority. Click a row to filter.
-- **Saved views in the sidebar,** with live counts. All counts refresh after any change made in the app.
+### Backlog and sprints
+
+The **Backlog** page lists the running sprint, the planned sprints and the backlog. Drag a ticket to another list, or use its **Move to** menu.
+
+- **Create sprint** adds "Sprint N"; **Edit** changes its name, goal and dates.
+- **Start sprint** asks for the dates (today and two weeks from today by default). It is unavailable, with the reason shown, while the sprint is empty or another sprint is running.
+- **Complete sprint** shows how many tickets are done and asks where the rest go: the backlog or a planned sprint. Done tickets stay in the sprint.
+- Completed sprints are listed, collapsed, with done/total.
+
+### Board
+
+The **Board** page shows the running sprint: one column per status, each ticket a card. The header gives the sprint's goal, dates, days left and progress.
+
+- **Drag a card** to another column to change its status. It moves at once and is saved with the ticket's version; if the save fails or the ticket changed elsewhere, the card goes back and a message says why. A successful move offers **Undo**.
+- **Without dragging:** every card has a **Move to** menu, and with a card focused **Shift+Left / Shift+Right** moves it one column. Moves are announced to screen readers and focus stays on the card.
+- Search, priority and assignee filters narrow every column and are kept in the URL.
+- A ticket that is not in the sprint is not on the board. **Add to active sprint** is on every list row and on the ticket page, and the New ticket dialog on the board adds to the sprint by default.
+
+### Tickets page
+
+Answers "what needs me now?" for the project:
+
+- **Attention strip:** Unreviewed, Past response target, High priority open and Unassigned open. Select a figure to filter the list; select it again to clear it.
+- **Status bar:** the share of tickets in each status, with clickable counts.
+- **Saved-view tabs** and **assignee quick filters** (active tickets and how many are High), all with live counts.
 
 ## API
 
@@ -65,15 +86,24 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
+| GET | `/projects` | 200 projects with active ticket count and running sprint | |
+| GET | `/projects/{key}` | 200 (key in any letter case) | 404 |
+| POST | `/projects` | 201 + `Location` | 400, 409 key in use |
+| GET | `/projects/{key}/sprints` | 200 active, planned, then completed | 404 |
+| POST | `/projects/{key}/sprints` | 201 planned sprint | 400, 404 |
+| PATCH | `/sprints/{id}` | 200 | 400, 404, 409 completed |
+| POST | `/sprints/{id}/start` | 200 | 400, 404, 409 empty or another is active |
+| POST | `/sprints/{id}/complete` | 200 sprint + how many tickets moved | 400, 404, 409 not active |
+| DELETE | `/sprints/{id}` | 204 (planned only; tickets return to the backlog) | 404, 409 |
 | GET | `/tickets` | 200 page of tickets | 400 invalid filter |
 | GET | `/tickets/{id}` | 200 | 404 |
 | POST | `/tickets` | 201 + `Location` | 400 |
-| PATCH | `/tickets/{id}` | 200 updated ticket | 400, 404, 409 stale version |
+| PATCH | `/tickets/{id}` | 200 updated ticket | 400, 404, 409 stale version or completed sprint |
 | DELETE | `/tickets/{id}` | 204 | 404 |
 | GET | `/tickets/{id}/comments` | 200 oldest first | 404 |
 | POST | `/tickets/{id}/comments` | 201 | 400, 404 |
 | GET | `/tickets/{id}/activity` | 200 changes and comments merged | 404 |
-| GET | `/dashboard/summary` | 200 counts and workload | |
+| GET | `/dashboard/summary?project=KEY` | 200 counts and workload | 400 missing or unknown project |
 | GET | `/team` | 200 assignable team members | |
 | GET | `/health` | 200 | |
 
@@ -81,6 +111,8 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 
 | Parameter | Values |
 |---|---|
+| `project` | A project key |
+| `sprint` | A sprint id, `active` for the running sprint, or `none` for the backlog |
 | `status`, `priority` | Repeatable, e.g. `?status=Open&status=InProgress` |
 | `assignee` | A team member's name, or `none` |
 | `view` | `Unreviewed`, `Overdue`, `High` or `Unassigned` |
@@ -89,79 +121,109 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 | `sortDir` | `Asc` or `Desc` |
 | `page`, `pageSize` | `pageSize` defaults to 25, maximum 100 |
 
-`PATCH` is a partial update and must include the `version` the client last saw.
+`POST /tickets` needs a `projectKey` and accepts a `sprintId`. `PATCH /tickets/{id}` is a partial update and must include the `version` the client last saw; `sprintId: 0` moves the ticket to the backlog, as `assignee: ""` unassigns it.
 
 ## Project structure
 
 ```
 backend/          ASP.NET Core Web API
   Controllers/    thin HTTP layer: routing, status codes
-  Services/       business rules: tickets, comments, dashboard, response targets, activity recording
+  Services/       business rules: projects, sprints, tickets, comments, dashboard, response targets, activity
   Contracts/      request/response records and validation rules
-  Domain/         entities (Ticket, Comment, TicketEvent, Team)
+  Domain/         entities (Project, Sprint, Ticket, Comment, TicketEvent, Team)
   Data/           EF Core DbContext and seed data
   Errors/         domain exceptions mapped to problem details
 backend.Tests/    integration and unit tests
 frontend/src/
   api/            typed fetch client (ApiError, abort support) and endpoints
-  stores/         Pinia: tickets (shared cache), dashboard, team, toasts
-  composables/    useListQuery (URL-backed filters), useTicketDetail, …
-  components/     ui/ (design-system parts), tickets/, ticket-detail/, dashboard/, layout/
-  views/          DashboardView, TicketDetailView, NotFoundView
-openspec/         the proposal, specs, design and task list this was built from
+  stores/         Pinia: tickets (shared cache), projects, sprints, board, dashboard, team, toasts
+  composables/    useListQuery (URL-backed filters), useTicketDrag (the only file that imports the drag library), …
+  components/     ui/ (design-system parts), layout/, projects/, board/, backlog/, tickets/, ticket-detail/, dashboard/
+  views/          ProjectsView, ProjectLayout, BoardView, BacklogView, TicketsView, TicketDetailView, NotFoundView
+openspec/         specs, and the proposal, design and task list of each change
 ```
 
 ## Assumptions
 
-- **One signed-in user.** There is no authentication. The current user is "Alex Morgan, Support manager", behind an `ICurrentUser` interface so real auth could replace it. Comments and changes are attributed to them. Tickets can be assigned to a fixed team of three: Alex Morgan, Dana Lee and Sam Patel.
-- **Unreviewed** means a ticket is Open and nobody has commented on it or changed it since it was created.
-- **First response targets** depend on priority: High 4 hours, Medium 24 hours, Low 72 hours, counted in wall-clock hours from creation. The first comment, or moving the ticket out of Open, counts as the first response. A target is "due soon" in its last 25%. A ticket that was answered late shows "Missed by …".
-- **New tickets start as Open.** Status is then changed freely; there is no enforced workflow, because managers sometimes need to reopen tickets.
+- **One signed-in user.** There is no authentication. The current user is "Alex Morgan, Support manager", behind an `ICurrentUser` interface so real auth could replace it. Tickets can be assigned to a fixed team of three: Alex Morgan, Dana Lee and Sam Patel.
+- **A ticket belongs to one project for good.** Its project is set when it is created and cannot be changed. Projects can be created but not renamed or deleted.
+- **Ticket keys are the project key plus the ticket's global number** (`BILL-61`), so numbers inside a project are not consecutive. This keeps one identifier in every URL and API path.
+- **One running sprint per project.** A ticket is in at most one sprint; tickets without one are the backlog. **Done means Resolved or Closed.**
+- **Card and row order is not saved.** Lists load most urgent first; where you drop a ticket is kept until the page is reloaded.
+- **Unreviewed** means a ticket is Open and nobody has commented on it or changed it since it was created. Planning it into a sprint does not count as reviewing it.
+- **First response targets** depend on priority: High 4 hours, Medium 24 hours, Low 72 hours, in wall-clock hours from creation. The first comment, or moving the ticket out of Open, counts as the first response.
+- **New tickets start as Open,** in the backlog unless added to a sprint. Status is changed freely; there is no enforced workflow, because managers sometimes need to reopen tickets.
 - **Comments are plain text,** rendered exactly as typed with line breaks kept, and never interpreted as HTML.
 - **Deletes are permanent** and remove the ticket's comments and history. The UI gives a 5-second Undo before the request is sent.
 
 ## Design decisions
 
-- **SQLite with EF Core, not in-memory lists.** Data survives restarts and filtering, sorting and paging run as real database queries. It still needs no setup: the database is created and seeded on startup. *Alternative:* an in-memory list, which is simpler but loses data on restart and hides query concerns.
+### Architecture
+
+- **SQLite with EF Core, not in-memory lists.** Data survives restarts and filtering, sorting and paging run as real database queries. It still needs no setup: the database is created and seeded on startup.
 - **Thin controllers, services for the rules.** Controllers map HTTP to service calls. Services hold the logic and throw domain exceptions, which a single handler maps to 400/404/409 problem details.
 - **Optimistic concurrency with an integer `version`.** Every PATCH carries the version the client loaded. If someone else saved first, the API returns 409 and the UI offers "Reload". *Alternative:* last write wins, which silently loses edits.
-- **History is recorded in the update service.** Each changed field gets an event with the old and new value, actor and time. Unchanged values are skipped, and description edits are noted without storing the text. The timeline merges these events with comments.
-- **Server-side filtering, sorting and paging,** so the list scales beyond what a browser should download. The default sort is urgency: overdue, then due soon, then the rest, each ordered by priority.
-- **List state lives in the URL.** Filters, search, sort and page are query parameters, so a view can be bookmarked or shared and Back restores the previous filter. Search waits 300 ms after typing and replaces the history entry instead of adding one per keystroke. Stale responses are aborted or ignored, so an old search can't overwrite a newer one.
-- **One shared ticket cache (Pinia).** The list and the detail page read the same object, so a change on one shows on the other at once. Updates are optimistic and roll back with an explanation if the server refuses. Only one save per ticket runs at a time, so a quick second change can't trigger a false conflict. *Alternative:* TanStack Query, which fits well but adds a dependency.
-- **The same validation rules on both sides.** The API's data annotations are authoritative. `validation.ts` mirrors the limits and messages for instant feedback, and server field errors are shown on the matching inputs.
-- **Accessibility built in:**
-  - Every action works from the keyboard, with visible focus rings and a skip link.
-  - Dialogs trap focus and return it when they close.
-  - Toasts use an aria-live region.
-  - Status and priority never rely on colour alone (shapes, labels and bars).
-  - The layout works at 375 px wide.
+- **Sprint rules are enforced twice.** `SprintService` checks them and answers 409 with the reason; a unique filtered index (`one Active sprint per project`) makes the database refuse a second running sprint even if two requests arrive together.
+- **Completing a sprint is one server operation.** The sprint closes and every unfinished ticket moves, with its history entry and version bump, in a single transaction. *Alternative:* the client moving tickets one by one, which could leave a half-completed sprint.
+- **History is recorded where the change is made.** Each changed field gets an event with the old and new value, actor and time, including sprint moves done in bulk.
+- **Server-side filtering, sorting and paging,** so lists scale beyond what a browser should download. The default sort is urgency: overdue, then due soon, then the rest, each ordered by priority.
+- **State lives in the URL.** The project and page are the path; filters, search, sort and page are query parameters. A view can be bookmarked or shared and Back restores it. Stale responses are aborted or ignored, so an old search can't overwrite a newer one.
+- **One shared ticket cache (Pinia).** The board, the backlog, the list and the ticket page read the same ticket object; the board and sprint stores hold only ids. A change anywhere shows everywhere at once, and every move goes through the same `updateTicket`, which is optimistic, versioned and rolls back with an explanation.
+- **Drag and drop with Pragmatic drag and drop,** the library Jira's board uses. It ships behaviour only, no styles or components, so all styling is still Tailwind. It never moves DOM nodes: a drop reports "ticket X on list Y at position N" and the stores do the rest, which is why rollback is simple. One composable, `useTicketDrag`, is the only file that imports it. *Alternatives:* SortableJS (reorders the DOM behind Vue's back), hand-written pointer events (many edge cases).
+- **The same validation rules on both sides.** The API is authoritative; `validation.ts` mirrors the limits and messages for instant feedback, and server field errors are shown on the matching inputs.
+
+### Visual design: "Ticket stock"
+
+The first version looked like any generated dashboard: a dark sidebar, four identical KPI cards, the same rounded white card around every section. The colours were kept; everything else was rebuilt around one idea taken from the subject: **a ticket looks like a ticket, and it is the only paper on the desk.**
+
+- **The ticket is an object.** A stub with the project key and number, a perforation, a notch top and bottom, and an edge in the priority colour. The same object is a board card, the leading cell of a list or backlog row (the stub alone), and the header of the ticket page.
+- **Only tickets are raised.** Tickets, and things that float (dialogs, menus, toasts, a dragged card), are the only white surfaces with a shadow. Sections sit flat on the canvas, separated by spacing and rules. Elevation therefore means something: if it is raised, you can pick it up.
+- **Type.** Bricolage Grotesque for headings, figures and ticket keys; Atkinson Hyperlegible Next for text, chosen because similar characters (`0/O`, `1/l/I`, `8/B`) can't be confused in keys, emails and order numbers. Both are self-hosted: the app makes no font requests to other sites and looks the same offline.
+- **A top bar instead of a sidebar,** so four board columns get the full width. The four KPI cards became one strip of figures, and the team workload card became a row of assignee quick filters above the tickets.
+- **Motion only answers an action:** picking up and dropping a ticket, and dialogs, menus and toasts opening. Nothing animates on page load, and reduced-motion settings are respected.
+
+### Accessibility
+
+- Every action works from the keyboard, including moving tickets (WCAG 2.5.7: every drag has a non-drag alternative). Focus rings are visible and there is a skip link.
+- Dialogs trap focus and return it when they close. Toasts and move announcements use aria-live regions.
+- Status and priority never rely on colour alone (shapes, labels, bars and screen-reader text).
+- Every page works at 375 px wide without sideways scrolling; board columns scroll one at a time.
 
 ## Extras beyond the brief, and why
 
 | Extra | Why |
 |---|---|
-| Dashboard tiles, status breakdown, workload, saved views | The brief's goal is monitoring; these turn the list into "what needs me now" |
+| Projects | A support team handles different streams of work (billing, technical, accounts); one pile hides who is overloaded where |
+| Sprints and backlog | Lets a manager commit to a batch of work for a period and see what was left over |
+| Drag-and-drop board with keyboard and menu alternatives | The fastest way to push work through its stages, without excluding anyone who can't drag |
+| Undo for moves and deletes | Dragging makes mistakes easy; taking one back should be one click |
+| Attention strip, status bar, quick filters, saved views | The brief's goal is monitoring; these turn the list into "what needs me now" |
 | Response targets with Overdue / Due soon / Met badges | Response time is how support teams are usually measured, so the queue can be sorted by urgency |
-| Unreviewed flag | Makes tickets that nobody has looked at yet visible |
-| Inline status change in the list | The most common triage action, done without opening the ticket |
-| Undo for deletes | A safer alternative to a second confirmation |
 | Conflict detection (409) | Two managers editing the same ticket shouldn't silently overwrite each other |
-| "Other tickets from this customer" on the detail page | Repeat issues from the same customer are a common triage signal |
-| Shareable URLs for every list view | Managers can send each other a link to "High priority, unassigned" |
+| "Other tickets from this customer" on the ticket page | Repeat issues from the same customer are a common triage signal |
+| Shareable URLs for every view | Managers can send each other a link to "Billing board, High priority" |
+| A visual identity built from the ticket | A tool people open every morning should be recognisable and pleasant, not a template |
 | Swagger UI, problem details, seed data | Makes the API easy to explore and the app easy to evaluate |
 
 ## What I'd improve with more time
 
-- **Authentication and roles:** real users, with per-user "assigned to me" views.
-- **Server-side soft delete with restore:** so Undo also works across tabs and after the browser closes. Today a delete is only sent once the Undo window ends.
-- **Real-time updates (SignalR):** push changes to other open dashboards instead of detecting conflicts only on save.
-- **EF Core migrations** instead of `EnsureCreated`, for safe schema changes.
-- **Full-text search** (SQLite FTS5 or Postgres) instead of `LIKE`.
+- **Authentication and roles:** real users, project membership and per-user "assigned to me" views.
+- **Saved ranking:** a rank column and a reorder endpoint, so the order of cards and backlog rows is kept. The stores already pass the drop position.
+- **Per-project ticket numbers** (`BILL-1`, `BILL-2`) with a counter per project.
+- **EF Core migrations** instead of `EnsureCreated`. This change is the proof: adding projects and sprints meant deleting the local database.
+- **Sprint reports:** story points, velocity and a burndown chart.
+- **One board endpoint** returning all four columns, instead of four list requests.
+- **Server-side soft delete with restore,** so Undo also works across tabs and after the browser closes.
+- **Real-time updates (SignalR):** push changes to other open boards instead of detecting conflicts only on save.
+- **Editing and archiving projects,** and moving a ticket to another project.
 - **Business-hours response targets,** aware of weekends and holidays.
-- **End-to-end tests** (Playwright) in CI, plus a Dockerfile / compose setup and a GitHub Actions pipeline.
-- **Rich comments:** mentions, attachments and internal notes versus customer replies.
+- **End-to-end tests** (Playwright) in CI, including a real mouse drag, plus a Dockerfile / compose setup and a GitHub Actions pipeline.
 
 ## How it was built
 
-The work was planned with [OpenSpec](openspec/changes/build-support-dashboard/): a proposal, six capability specs with scenarios, a design document and a task list. It was then implemented and committed group by group. The specs double as the acceptance checklist.
+The work was planned with [OpenSpec](openspec/) in two changes, each with a proposal, capability specs with scenarios, a design document and a task list, then implemented and committed group by group:
+
+1. [`build-support-dashboard`](openspec/changes/archive/2026-12-05-build-support-dashboard/): the ticket API, list, detail page and dashboard figures. Its six capabilities are now the main specs in [`openspec/specs/`](openspec/specs/).
+2. [`redesign-board-and-ticket-stock`](openspec/changes/redesign-board-and-ticket-stock/): projects, sprints, the drag-and-drop board and the new visual design.
+
+The specs double as the acceptance checklist.

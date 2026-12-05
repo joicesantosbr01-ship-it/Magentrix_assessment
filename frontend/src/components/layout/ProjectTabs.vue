@@ -13,7 +13,7 @@ const TABS: { page: ProjectPage; label: string; icon: IconName }[] = [
 </script>
 
 <template>
-  <nav aria-label="Project pages" class="items-stretch gap-1 self-stretch overflow-x-auto">
+  <nav aria-label="Project pages" class="items-stretch gap-1 self-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
     <RouterLink
       v-for="tab in TABS"
       :key="tab.page"

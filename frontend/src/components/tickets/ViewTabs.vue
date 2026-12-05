@@ -25,14 +25,14 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <div role="group" aria-label="Saved views" class="flex gap-5 overflow-x-auto border-b border-rule">
+  <div role="group" aria-label="Saved views" class="flex gap-5 overflow-x-auto overflow-y-hidden border-b border-rule [scrollbar-width:thin]">
     <button
       v-for="tab in tabs"
       :key="tab.view ?? 'all'"
       type="button"
       :aria-pressed="active === tab.view"
       :class="[
-        '-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-[3px] font-semibold whitespace-nowrap',
+        'flex h-10 shrink-0 items-center gap-1.5 border-b-[3px] font-semibold whitespace-nowrap',
         active === tab.view ? 'border-brand-700 text-brand-900' : 'border-transparent text-ink-muted hover:text-brand-900',
       ]"
       @click="emit('select', tab.view)"

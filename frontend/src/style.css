@@ -293,6 +293,10 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+
+  .drag-preview {
+    transform: none !important;
+  }
 }
 
 /* The copy of a ticket that follows the pointer: lifted off the desk and slightly tilted. */
@@ -301,7 +305,8 @@
   filter: drop-shadow(0 14px 16px rgb(30 16 53 / 0.3));
 }
 
-.drag-preview:not(.ticket) {
+/* A backlog row is flat on the page, so its copy becomes a slip of paper while it is carried. */
+li.drag-preview {
   box-shadow: var(--shadow-lift);
   background: #fff;
   border-radius: var(--radius-ticket);
