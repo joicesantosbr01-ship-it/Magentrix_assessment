@@ -251,6 +251,8 @@ export const useTicketsStore = defineStore('tickets', () => {
     revision: readonly(revision),
     isSaving: (id: number) => savingIds.value.has(id),
     isPendingDelete: (id: number) => pendingDeletes.has(id),
+    /** For changes made outside updateTicket (e.g. a comment) that move counts. */
+    notifyChanged: () => void revision.value++,
     fetchList,
     refresh,
     fetchTicket,

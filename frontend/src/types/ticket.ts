@@ -80,8 +80,8 @@ export type ActivityItem =
     }
 
 export interface TicketListQuery {
-  status: TicketStatus[]
-  priority: TicketPriority[]
+  status: readonly TicketStatus[]
+  priority: readonly TicketPriority[]
   /** A team member's name, or 'none' for unassigned. */
   assignee: string | null
   view: TicketView | null

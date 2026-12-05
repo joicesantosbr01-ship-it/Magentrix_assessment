@@ -79,11 +79,11 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 11. Ticket detail page
 
-- [ ] 11.1 Implement the detail view reading the shared ticket cache (`fetchOne` on load), with header badges (status, response state), breadcrumb, and a "Ticket not found" state for 404
-- [ ] 11.2 Build TicketDetailsPanel: status, priority and assignee selects saving through `updateTicket`, customer, created and updated dates (the canvas's "Channel" row is dropped: no such field), response-target bar and explanation, other tickets from the same customer (list query by customer email)
-- [ ] 11.3 Build edit mode for title and description using shared validation rules, server field errors mapped onto inputs, Save and Cancel; delete button using the same ConfirmDialog and undo flow, returning to the dashboard
-- [ ] 11.4 Build ActivityTimeline (All / Comments / Changes tabs, plain-text comments with preserved line breaks) and CommentComposer (author shown, remaining characters, disabled when empty, text kept on failure); append own changes and comments without reload
-- [ ] 11.5 Add component tests for the composer (disabled when empty, cleared on success, kept on failure) and that comment text containing `<script>` renders literally; verify in the browser that a change on the detail page shows in the list on return
+- [x] 11.1 Implement the detail view reading the shared ticket cache (`fetchOne` on load), with header badges (status, response state), breadcrumb, and a "Ticket not found" state for 404
+- [x] 11.2 Build TicketDetailsPanel: status, priority and assignee selects saving through `updateTicket`, customer, created and updated dates (the canvas's "Channel" row is dropped: no such field), response-target bar and explanation, other tickets from the same customer (list query by customer email)
+- [x] 11.3 Build edit mode for title and description using shared validation rules, server field errors mapped onto inputs, Save and Cancel; delete button using the same ConfirmDialog and undo flow, returning to the dashboard
+- [x] 11.4 Build ActivityTimeline (All / Comments / Changes tabs, plain-text comments with preserved line breaks) and CommentComposer (author shown, remaining characters, disabled when empty, text kept on failure); append own changes and comments without reload
+- [x] 11.5 Add component tests for the composer (disabled when empty, cleared on success, kept on failure) and that comment text containing `<script>` renders literally; verify in the browser that a change on the detail page shows in the list on return
 
 ## 12. Create ticket
 
