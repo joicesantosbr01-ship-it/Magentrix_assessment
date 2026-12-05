@@ -29,9 +29,9 @@ Open http://localhost:5173. On first start the API creates `backend/supportdesk.
 ### Tests and checks
 
 ```bash
-dotnet test                 # from the repo root: 164 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
+dotnet test                 # from the repo root: 226 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
 cd frontend
-npm test                    # 199 unit/component tests (Vitest + Vue Test Utils)
+npm test                    # 281 unit/component tests (Vitest + Vue Test Utils)
 npm run build               # type-checks with vue-tsc, then builds
 ```
 
@@ -45,7 +45,7 @@ npm run build               # type-checks with vue-tsc, then builds
 | List with sorting by created date, priority, status | **Tickets** page of a project. Sort menu: most urgent, newest/oldest, recently updated, priority, status |
 | Filter by status, priority, text search | Status chips, priority and sprint menus, assignee quick filters, search box (title, description, customer name and email) |
 | Ticket detail with comments and history | Activity timeline with All / Comments / Changes tabs and a comment box |
-| Delete with confirmation | Confirmation dialog that names the ticket, then 5 seconds to Undo |
+| Delete with confirmation | Confirmation dialog that names the ticket, then 5 seconds to Undo (the countdown pauses while the pointer or focus is on the message) |
 | Updates show immediately | Changes apply instantly and are reconciled with the server; failures roll back with a message |
 | Loading and empty states | Skeletons, "No tickets match these filters" with Clear all filters, "No active sprint", error states with Try again |
 | Validation and error handling | Same rules in the forms and the API; RFC 7807 problem details with correct status codes |
@@ -64,7 +64,7 @@ The **Backlog** page lists the running sprint, the planned sprints and the backl
 - Completed sprints are listed, collapsed, with done/total.
 - **Type and labels:** every ticket is a Question, Bug, Request or Incident, and can carry up to five labels ("payments", "mobile"). Both are set when creating a ticket or from its details, show on cards and rows, and are recorded in the history. The label box suggests the labels the project already uses. The Tickets page filters by type and by label.
 - **Attachments:** a ticket can hold up to 10 files of up to 5 MB each (images, PDF, text, CSV, JSON, Word, Excel, ZIP). Add them with **Add files** or by dropping them on the ticket; images show a preview, every file downloads from its name, and removing one asks first. Cards and rows show a paperclip with the count, and adding or removing a file is in the ticket's history.
-- **Story points:** a ticket can be estimated (1, 2, 3, 5, 8, 13 or 21 points) when it is created or from its details. The estimate shows on cards and rows, each sprint adds up its points, and every change of estimate is in the ticket's history.
+- **Story points:** a ticket can be estimated (the menus offer 1, 2, 3, 5, 8, 13 or 21 points; the API accepts any whole number from 1 to 100) when it is created or from its details. The estimate shows on cards and rows, each sprint adds up its points, and every change of estimate is in the ticket's history.
 - **Sprint progress:** the board has a burndown chart of the running sprint: points (or tickets) left at the end of each day against the even pace to zero, with a one-line summary such as "8 points behind the even pace". It updates when a ticket is moved, estimated or resolved.
 
 ### Board
@@ -80,13 +80,14 @@ The **Board** page shows the running sprint: one column per status, each ticket 
 
 Answers "what needs me now?" for the project:
 
-- **Attention strip:** Unreviewed, Past response target, High priority open and Unassigned open. Select a figure to filter the list; select it again to clear it.
+- **Attention strip:** Unreviewed, Past response target, High priority open and Unassigned open. Select a figure to show exactly those tickets (other filters are cleared, so the list matches the figure); select it again to clear it.
 - **Status bar:** the share of tickets in each status, with clickable counts.
-- **Saved-view tabs** and **assignee quick filters** (active tickets and how many are High), all with live counts.
+- **Saved-view tabs** and **assignee quick filters** (active tickets and how many are High; selecting a person lists their Open and In progress tickets), all with live counts.
+- **Kept current:** while the page is visible, the figures and the list reload once a minute, so response badges and "Past response target" move with the clock. A reload waits while you are working in the table, so rows don't jump under the cursor.
 
 ## API
 
-All endpoints are under `/api`. Errors are `application/problem+json`. The OpenAPI document is at `/openapi/v1.json` and Swagger UI is at `/swagger` (Development only).
+All endpoints are under `/api`. Errors are `application/problem+json`; validation errors list messages per field under camelCase names (`title`, `customerEmail`), and a malformed body is reported under `body`. Bodies over the server limit get 413. The OpenAPI document is at `/openapi/v1.json` and Swagger UI is at `/swagger` (Development only).
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
@@ -95,13 +96,13 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 | POST | `/projects` | 201 + `Location` | 400, 409 key in use |
 | GET | `/projects/{key}/sprints` | 200 active, planned, then completed | 404 |
 | POST | `/projects/{key}/sprints` | 201 planned sprint | 400, 404 |
-| PATCH | `/sprints/{id}` | 200 | 400, 404, 409 completed |
+| PATCH | `/sprints/{id}` | 200 (`clearStartDate` / `clearEndDate` remove a planned sprint's dates) | 400, 404, 409 completed |
 | POST | `/sprints/{id}/start` | 200 | 400, 404, 409 empty or another is active |
 | POST | `/sprints/{id}/complete` | 200 sprint + how many tickets moved | 400, 404, 409 not active |
 | DELETE | `/sprints/{id}` | 204 (planned only; tickets return to the backlog) | 404, 409 |
 | GET | `/tickets` | 200 page of tickets | 400 invalid filter |
 | GET | `/tickets/{id}` | 200 | 404 |
-| POST | `/tickets` | 201 + `Location` | 400 |
+| POST | `/tickets` | 201 + `Location` | 400, 409 completed sprint |
 | PATCH | `/tickets/{id}` | 200 updated ticket | 400, 404, 409 stale version or completed sprint |
 | DELETE | `/tickets/{id}` | 204 | 404 |
 | GET | `/tickets/{id}/comments` | 200 oldest first | 404 |
@@ -112,7 +113,7 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 | DELETE | `/tickets/{id}/attachments/{fileId}` | 204 | 404 |
 | GET | `/tickets/{id}/activity` | 200 changes and comments merged | 404 |
 | GET | `/projects/{key}/labels` | 200 labels the project's tickets use | 404 |
-| GET | `/sprints/{id}/burndown` | 200 points and tickets left per day | 404, 409 sprint not started |
+| GET | `/sprints/{id}/burndown?tz=Europe/Berlin` | 200 points and tickets left per day, with days counted in the given time zone (UTC if missing or unknown) | 404, 409 sprint not started |
 | GET | `/dashboard/summary?project=KEY` | 200 counts and workload | 400 missing or unknown project |
 | GET | `/team` | 200 assignable team members | |
 | GET | `/health` | 200 | |
@@ -123,7 +124,7 @@ All endpoints are under `/api`. Errors are `application/problem+json`. The OpenA
 |---|---|
 | `project` | A project key |
 | `sprint` | A sprint id, `active` for the running sprint, or `none` for the backlog |
-| `status`, `priority`, `type` | Repeatable, e.g. `?status=Open&status=InProgress` |
+| `status`, `priority`, `type` | Repeatable, e.g. `?status=Open&status=InProgress`. Names only, any letter case; numbers and comma lists are 400 |
 | `label` | One label; only tickets that carry it |
 | `assignee` | A team member's name, or `none` |
 | `view` | `Unreviewed`, `Overdue`, `High` or `Unassigned` |
@@ -159,13 +160,15 @@ openspec/         specs, and the proposal, design and task list of each change
 - **One signed-in user.** There is no authentication. The current user is "Alex Morgan, Support manager", behind an `ICurrentUser` interface so real auth could replace it. Tickets can be assigned to a fixed team of three: Alex Morgan, Dana Lee and Sam Patel.
 - **A ticket belongs to one project for good.** Its project is set when it is created and cannot be changed. Projects can be created but not renamed or deleted.
 - **Ticket keys are the project key plus the ticket's global number** (`BILL-61`), so numbers inside a project are not consecutive. This keeps one identifier in every URL and API path.
-- **One running sprint per project.** A ticket is in at most one sprint; tickets without one are the backlog. **Done means Resolved or Closed.**
+- **One running sprint per project.** A ticket is in at most one sprint; tickets without one are the backlog. **Done means Resolved or Closed.** Sprint dates must be within 5 years of today and a sprint can be at most 90 days long.
+- **A completed sprint is a record.** Its done tickets stay in it and can't be moved out (409). Reopening one of them sends it to the backlog, or to the sprint named in the same change.
 - **Card and row order is not saved.** Lists load most urgent first; where you drop a ticket is kept until the page is reloaded.
-- **Unreviewed** means a ticket is Open and nobody has commented on it or changed it since it was created. Planning it into a sprint does not count as reviewing it.
-- **First response targets** depend on priority: High 4 hours, Medium 24 hours, Low 72 hours, in wall-clock hours from creation. The first comment, or moving the ticket out of Open, counts as the first response.
+- **Unreviewed** means a ticket is Open and nobody has commented on it or changed it since it was created. Planning it into a sprint or estimating it does not count as reviewing it.
+- **First response targets** depend on priority: High 4 hours, Medium 24 hours, Low 72 hours, in wall-clock hours from creation. The first comment, or moving the ticket out of Open, counts as the first response. A status move that the same person takes back within 2 minutes, with nothing else in between (the board's Undo), is cancelled: both moves leave the history and the first response it recorded is withdrawn.
 - **New tickets start as Open,** in the backlog unless added to a sprint. Status is changed freely; there is no enforced workflow, because managers sometimes need to reopen tickets.
 - **Comments are plain text,** rendered exactly as typed with line breaks kept, and never interpreted as HTML.
-- **Deletes are permanent** and remove the ticket's comments and history. The UI gives a 5-second Undo before the request is sent.
+- **Deletes are permanent** and remove the ticket's comments and history. The UI gives a 5-second Undo before the request is sent; if the tab is closed or reloaded in that time, the delete is still sent.
+- **Labels** are lower case, 1 to 24 characters of a-z, 0-9 and hyphens ("Mobile App" becomes `mobile-app`). Text search ignores letter case for accented letters too (`émile` finds "Émile").
 
 ## Design decisions
 
@@ -177,7 +180,7 @@ openspec/         specs, and the proposal, design and task list of each change
 - **Sprint rules are enforced twice.** `SprintService` checks them and answers 409 with the reason; a unique filtered index (`one Active sprint per project`) makes the database refuse a second running sprint even if two requests arrive together.
 - **Completing a sprint is one server operation.** The sprint closes and every unfinished ticket moves, with its history entry and version bump, in a single transaction. *Alternative:* the client moving tickets one by one, which could leave a half-completed sprint.
 - **History is recorded where the change is made.** Each changed field gets an event with the old and new value, actor and time, including sprint moves done in bulk.
-- **Server-side filtering, sorting and paging,** so lists scale beyond what a browser should download. The default sort is urgency: overdue, then due soon, then the rest, each ordered by priority.
+- **Server-side filtering, sorting and paging,** so lists scale beyond what a browser should download. The default sort is urgency: overdue, then due soon, then on track, then answered but still active, and Resolved/Closed last; within each, High priority first, then the earliest response target.
 - **State lives in the URL.** The project and page are the path; filters, search, sort and page are query parameters. A view can be bookmarked or shared and Back restores it. Stale responses are aborted or ignored, so an old search can't overwrite a newer one.
 - **A ticket opens in a side panel.** Clicking a ticket on the board, the backlog or the list slides its details in from the right, over the page, so the board keeps its place and filters. The open ticket is in the URL (`?ticket=12`), so the link can be shared and Back closes the panel. "Open full page" shows the same component on `/tickets/12`.
 - **One shared ticket cache (Pinia).** The board, the backlog, the list and the ticket page read the same ticket object; the board and sprint stores hold only ids. A change anywhere shows everywhere at once, and every move goes through the same `updateTicket`, which is optimistic, versioned and rolls back with an explanation.
@@ -197,9 +200,11 @@ The first version looked like any generated dashboard: a dark sidebar, four iden
 ### Accessibility
 
 - Every action works from the keyboard, including moving tickets (WCAG 2.5.7: every drag has a non-drag alternative). Focus rings are visible and there is a skip link.
+- Menus that save (status, the ticket's fields, Move to) don't save on every arrow key: a keyboard choice is saved with Enter or when focus leaves, and Escape puts the old value back. Focus stays on the control after saving.
+- Closing the ticket panel (Escape, the backdrop or Close) asks first when there are unsaved edits; unsent comments are kept per ticket while the app is open.
 - Dialogs trap focus and return it when they close. Toasts and move announcements use aria-live regions.
 - Status and priority never rely on colour alone (shapes, labels, bars and screen-reader text).
-- Every page works at 375 px wide without sideways scrolling; board columns scroll one at a time.
+- Every page works at 375 px wide without sideways scrolling: the Tickets list turns into stacked rows, and board columns scroll one at a time.
 
 ## Extras beyond the brief, and why
 
