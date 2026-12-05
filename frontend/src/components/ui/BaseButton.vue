@@ -19,17 +19,17 @@ const {
 }>()
 
 const VARIANTS = {
-  primary: 'border-transparent bg-brand-700 text-white hover:bg-brand-800 disabled:bg-[#b9aedb]',
-  secondary: 'border-brand-200 bg-white text-brand-900 hover:bg-brand-50 disabled:text-ink-faint',
-  danger: 'border-transparent bg-high-fg text-white hover:bg-[#991b1b] disabled:opacity-60',
-  'danger-outline': 'border-[#fecaca] bg-white text-high-fg hover:bg-overdue-bg disabled:opacity-60',
-  ghost: 'border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-900',
+  primary: 'border-brand-700 bg-brand-700 text-white hover:border-brand-800 hover:bg-brand-800 disabled:border-[#b9aedb] disabled:bg-[#b9aedb]',
+  secondary: 'border-brand-300 bg-transparent text-brand-900 hover:bg-brand-100 disabled:border-line disabled:text-ink-faint',
+  danger: 'border-high-fg bg-high-fg text-white hover:bg-[#991b1b] disabled:opacity-60',
+  'danger-outline': 'border-[#f1a9a9] bg-transparent text-high-fg hover:bg-overdue-bg disabled:opacity-60',
+  ghost: 'border-transparent bg-transparent text-ink-muted hover:bg-lane hover:text-brand-900 disabled:text-ink-faint',
 } as const
 
-const SIZES = { sm: 'h-9 px-3 text-[13px]', md: 'h-[42px] px-4 text-sm' } as const
+const SIZES = { sm: 'h-8 px-2.5 text-sm', md: 'h-[38px] px-3.5 text-base' } as const
 
 const classes = computed(() => [
-  'inline-flex items-center justify-center gap-2 rounded-[10px] border font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed',
+  'inline-flex items-center justify-center gap-1.5 rounded-(--radius-control) border-[1.5px] font-semibold whitespace-nowrap disabled:cursor-not-allowed',
   VARIANTS[variant],
   SIZES[size],
 ])

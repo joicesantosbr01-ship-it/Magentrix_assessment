@@ -17,7 +17,7 @@ const STYLES: Record<ResponseState, { classes: string; icon: IconName }> = {
 
 <template>
   <span
-    :class="['inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap', STYLES[state].classes]"
+    :class="['inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-xs leading-none font-semibold whitespace-nowrap', STYLES[state].classes]"
     :title="`First response: ${RESPONSE_STATE_LABELS[state]}`"
   >
     <AppIcon :name="STYLES[state].icon" :size="13" />

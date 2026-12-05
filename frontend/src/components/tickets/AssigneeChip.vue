@@ -2,23 +2,25 @@
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { initials } from '@/utils/format'
 
-const { name } = defineProps<{ name: string | null }>()
+const { name, compact = false } = defineProps<{
+  name: string | null
+  /** Avatar only; the name stays available as a tooltip and to screen readers. */
+  compact?: boolean
+}>()
 </script>
 
 <template>
-  <span v-if="name" class="inline-flex items-center gap-2 whitespace-nowrap text-ink-soft">
+  <span :class="['inline-flex items-center gap-2 whitespace-nowrap', name ? 'text-ink-soft' : 'text-ink-faint']" :title="compact ? (name ?? 'Unassigned') : undefined">
     <span
-      class="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-bold text-brand-800"
+      v-if="name"
+      class="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-200 text-[10px] font-bold text-brand-900"
       aria-hidden="true"
     >
       {{ initials(name) }}
     </span>
-    {{ name }}
-  </span>
-  <span v-else class="inline-flex items-center gap-2 whitespace-nowrap text-ink-faint">
-    <span class="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-ink-faint/50" aria-hidden="true">
+    <span v-else class="flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-ink-faint/60" aria-hidden="true">
       <AppIcon name="userX" :size="12" />
     </span>
-    Unassigned
+    <span :class="compact && 'sr-only'">{{ name ?? 'Unassigned' }}</span>
   </span>
 </template>

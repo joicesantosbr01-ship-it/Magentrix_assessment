@@ -42,6 +42,7 @@ const {
 }>()
 
 const emit = defineEmits<{ cancel: [] }>()
+defineSlots<{ default?(): unknown }>()
 
 const values = reactive<TicketFormValues>({ ...initial })
 const errors = reactive<FieldErrors<TicketFormField>>({})
@@ -142,6 +143,7 @@ async function onSubmit() {
       <BaseSelect v-model="values.priority" label="Priority" :options="priorityOptions" :error="errors.priority" />
       <BaseSelect v-model="values.assignee" label="Assignee" :options="assigneeOptions" :error="errors.assignee" />
     </div>
+    <slot />
     <div class="flex justify-end gap-2 pt-1">
       <BaseButton :disabled="submitting" @click="emit('cancel')">Cancel</BaseButton>
       <BaseButton type="submit" variant="primary" :loading="submitting">{{ submitLabel }}</BaseButton>

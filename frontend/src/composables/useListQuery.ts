@@ -17,6 +17,8 @@ export const MAX_SEARCH_LENGTH = 200
 export const SEARCH_DEBOUNCE_MS = 300
 
 export const DEFAULT_LIST_QUERY: Readonly<TicketListQuery> = Object.freeze({
+  project: null,
+  sprint: null,
   status: [],
   priority: [],
   assignee: null,
@@ -60,7 +62,10 @@ function positiveInt(value: string | undefined, max = Number.MAX_SAFE_INTEGER): 
 /** Reads the list state from the URL. Anything invalid is ignored rather than sent to the API. */
 export function parseListQuery(query: LocationQuery): TicketListQuery {
   const assignee = first(query.assignee)?.trim()
+  const sprint = first(query.sprint)?.trim().toLowerCase()
   return {
+    project: null,
+    sprint: sprint && /^(active|none|[1-9]\d{0,8})$/.test(sprint) ? sprint : null,
     status: allOf(TICKET_STATUSES, query.status),
     priority: allOf(TICKET_PRIORITIES, query.priority),
     assignee: assignee ? assignee.slice(0, 100) : null,
@@ -75,7 +80,8 @@ export function parseListQuery(query: LocationQuery): TicketListQuery {
 
 /** Writes the list state to a route query, leaving defaults out so URLs stay short and shareable. */
 export function toRouteQuery(query: TicketListQuery): LocationQueryRaw {
-  const normalized = { ...query, sortDir: query.sortDir === defaultSortDir(query.sortBy) ? null : query.sortDir }
+  // The project is part of the path, not the query string.
+  const normalized = { ...query, project: null, sortDir: query.sortDir === defaultSortDir(query.sortBy) ? null : query.sortDir }
   const result: Record<string, string | string[]> = {}
   for (const [key, value] of toSearchParams(normalized)) {
     const existing = result[key]
@@ -86,7 +92,9 @@ export function toRouteQuery(query: TicketListQuery): LocationQueryRaw {
 
 /** True when anything narrows the list (sort and paging don't count). */
 export function hasActiveFilters(query: TicketListQuery): boolean {
-  return query.status.length > 0 || query.priority.length > 0 || !!query.assignee || !!query.view || !!query.search
+  return (
+    query.status.length > 0 || query.priority.length > 0 || !!query.assignee || !!query.view || !!query.search || !!query.sprint
+  )
 }
 
 /**

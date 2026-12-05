@@ -23,11 +23,21 @@ const PATHS = {
   arrowLeft: 'M19 12H5M11 6l-6 6 6 6',
   comment: 'M4 5h16v11H8l-4 4z',
   spinner: 'M21 12a9 9 0 1 1-6.2-8.6',
+  board: 'M4 4h4.5v16H4zM9.75 4h4.5v10h-4.5zM15.5 4H20v13h-4.5z',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  backlog: 'M4 5h16M4 10h16M4 15h9M4 20h9M17 15v6M14 18h6',
+  grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  chevronDown: 'M6 9l6 6 6-6',
+  flag: 'M5 21V4M5 4h12l-2.5 4L17 12H5',
+  play: 'M7 5l11 7-11 7z',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  user: 'M16 19a4 4 0 0 0-8 0M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 } as const
 
 export type IconName = keyof typeof PATHS
 
-const { name, size = 18, label, strokeWidth = 2 } = defineProps<{
+const { name, size = 18, label, strokeWidth = 1.75 } = defineProps<{
   name: IconName
   size?: number
   label?: string

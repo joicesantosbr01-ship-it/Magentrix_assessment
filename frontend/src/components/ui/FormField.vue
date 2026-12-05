@@ -19,12 +19,12 @@ defineSlots<{
 
 <template>
   <div class="flex flex-col gap-1.5">
-    <label :for="id" :class="hideLabel ? 'sr-only' : 'text-[13px] font-semibold text-ink-soft'">{{ label }}</label>
+    <label :for="id" :class="hideLabel ? 'sr-only' : 'text-sm font-semibold text-ink-soft'">{{ label }}</label>
     <slot
       :described-by="error ? `${id}-error` : hint ? `${id}-hint` : undefined"
       :invalid="!!error"
     />
-    <p v-if="error" :id="`${id}-error`" class="text-[13px] text-high-fg">{{ error }}</p>
+    <p v-if="error" :id="`${id}-error`" class="text-sm text-high-fg">{{ error }}</p>
     <p v-else-if="hint" :id="`${id}-hint`" class="text-xs text-ink-muted">{{ hint }}</p>
   </div>
 </template>

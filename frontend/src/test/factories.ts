@@ -19,6 +19,10 @@ export function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
     responseLabel: 'Due in 23h',
     isUnreviewed: true,
     version: 1,
+    projectKey: 'SUP',
+    key: `SUP-${overrides.id ?? 1}`,
+    sprintId: null,
+    sprintName: null,
     ...overrides,
   }
 }

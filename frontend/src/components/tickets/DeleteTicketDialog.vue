@@ -29,7 +29,7 @@ function confirm() {
 <template>
   <ConfirmDialog
     v-model:open="open"
-    :title="ticket ? `Delete ticket #${ticket.id}?` : ''"
+    :title="ticket ? `Delete ${ticket.key}?` : ''"
     :message="message"
     confirm-label="Delete ticket"
     @confirm="confirm"

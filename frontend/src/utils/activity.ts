@@ -29,6 +29,8 @@ export function describeChange(item: ChangeItem): Part[] {
       if (item.from === null) return [{ text: 'assigned the ticket to ' }, { text: to, strong: true }]
       if (item.to === null) return [{ text: 'unassigned ' }, { text: from, strong: true }]
       return [{ text: 'reassigned the ticket from ' }, { text: from, strong: true }, { text: ' to ' }, { text: to, strong: true }]
+    case 'sprint':
+      return [{ text: 'moved this from ' }, { text: from, strong: true }, { text: ' to ' }, { text: to, strong: true }]
     case 'title':
       return [{ text: 'renamed the ticket from ' }, { text: `“${from}”`, strong: true }, { text: ' to ' }, { text: `“${to}”`, strong: true }]
     default:

@@ -9,12 +9,15 @@ import PriorityIndicator from '@/components/tickets/PriorityIndicator.vue'
 import ResponseBadge from '@/components/tickets/ResponseBadge.vue'
 import StatusBadge from '@/components/tickets/StatusBadge.vue'
 import TicketForm, { type SubmitOutcome, type TicketFormValues } from '@/components/tickets/TicketForm.vue'
+import TicketStub from '@/components/tickets/TicketStub.vue'
 import UnreviewedTag from '@/components/tickets/UnreviewedTag.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { useDashboardLink } from '@/composables/useDashboardLink'
+import { useProjectLink } from '@/composables/useProjectLink'
 import { useTicketDetail } from '@/composables/useTicketDetail'
+import { useProjectsStore } from '@/stores/projects'
+import { BACKLOG, useSprintsStore, type ListKey } from '@/stores/sprints'
 import { useTeamStore } from '@/stores/team'
 import { useTicketsStore } from '@/stores/tickets'
 import type { Ticket, UpdateTicketInput } from '@/types/ticket'
@@ -24,16 +27,35 @@ const { id } = defineProps<{ id: number }>()
 const route = useRoute()
 const router = useRouter()
 const tickets = useTicketsStore()
+const projects = useProjectsStore()
+const sprints = useSprintsStore()
 const team = useTeamStore()
-team.load()
+void team.load()
+void projects.load()
 
 const detail = useTicketDetail(() => id)
 const { ticket, state } = detail
-const dashboardLink = useDashboardLink()
 const saving = computed(() => tickets.isSaving(id))
+const back = useProjectLink(() => ticket.value?.projectKey)
+const backLinkClasses =
+  'inline-flex h-[38px] items-center rounded-(--radius-control) border-[1.5px] border-brand-300 px-3.5 font-semibold text-brand-900 no-underline hover:bg-brand-100'
+
+// A ticket link can be opened from anywhere: its project becomes the current one, so the top bar,
+// the back link and the sprint choices all belong to this ticket.
+watch(
+  () => ticket.value?.projectKey,
+  (projectKey) => {
+    if (!projectKey) return
+    projects.setCurrent(projectKey)
+    if (sprints.projectKey !== projectKey || sprints.status === 'idle') void sprints.load(projectKey)
+  },
+  { immediate: true },
+)
+
+const project = computed(() => projects.find(ticket.value?.projectKey))
 
 watchEffect(() => {
-  if (ticket.value) document.title = `#${ticket.value.id} ${ticket.value.title} · Support Desk`
+  if (ticket.value) document.title = `${ticket.value.key} ${ticket.value.title} · Support Desk`
 })
 
 // ---- editing title, description and customer
@@ -78,12 +100,21 @@ async function saveEdit(values: TicketFormValues): Promise<SubmitOutcome> {
     editing.value = false
     return { ok: true }
   }
-  const result = await detail.update(changes, `Ticket #${id} updated`)
+  const result = await detail.update(changes, `${current.key} updated`)
   if (result.ok) {
     editing.value = false
     return { ok: true }
   }
   return { ok: false, fieldErrors: result.error.fieldErrors }
+}
+
+// ---- sprint
+
+const canAddToActive = computed(() => !!sprints.active && !!ticket.value && ticket.value.sprintId !== sprints.active.id)
+
+async function moveToSprint(to: ListKey) {
+  const result = await sprints.moveTicket(id, to, undefined, { undoable: false })
+  if (result.ok) void detail.reloadActivity()
 }
 
 // ---- deleting
@@ -92,77 +123,67 @@ const deleting = shallowRef<Ticket | null>(null)
 
 async function confirmDelete(target: Ticket) {
   // Leave first: leaving a page sends pending deletes, and this one should keep its Undo window.
-  await router.push(dashboardLink.value)
+  await router.push(back.to.value)
   tickets.deleteTicket(target.id)
 }
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-[1280px] flex-col gap-5">
+  <div class="mx-auto flex max-w-[1180px] flex-col gap-5">
     <nav aria-label="Breadcrumb">
-      <ol class="flex items-center gap-1.5 text-[13px] text-ink-muted">
+      <ol class="flex flex-wrap items-center gap-1.5 text-sm text-ink-muted">
         <li>
-          <RouterLink :to="dashboardLink" class="inline-flex items-center gap-1 font-semibold text-brand-700 no-underline hover:underline">
+          <RouterLink :to="back.to.value" class="inline-flex items-center gap-1 font-semibold text-brand-800 no-underline hover:underline">
             <AppIcon name="arrowLeft" :size="14" />
-            Dashboard
+            <template v-if="project">{{ project.name }} {{ back.label.value.toLowerCase() }}</template>
+            <template v-else>Projects</template>
           </RouterLink>
         </li>
         <li aria-hidden="true">/</li>
-        <li aria-current="page">Ticket #{{ id }}</li>
+        <li aria-current="page">{{ ticket?.key ?? `Ticket ${id}` }}</li>
       </ol>
     </nav>
 
-    <div v-if="state === 'loading' && !ticket" aria-busy="true" aria-label="Loading ticket" class="flex flex-col gap-4">
-      <div class="h-8 w-2/3 animate-skeleton rounded-lg bg-line" />
-      <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div class="h-64 animate-skeleton rounded-2xl bg-line" />
-        <div class="h-64 animate-skeleton rounded-2xl bg-line" />
+    <div v-if="state === 'loading' && !ticket" aria-busy="true" aria-label="Loading ticket" class="flex flex-col gap-5">
+      <div class="h-28 animate-skeleton rounded-(--radius-ticket) bg-track" />
+      <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div class="h-64 animate-skeleton rounded bg-track" />
+        <div class="h-64 animate-skeleton rounded bg-track" />
       </div>
     </div>
 
-    <div v-else-if="state === 'not-found'" class="rounded-2xl border border-line bg-white">
-      <EmptyState icon="alert" title="Ticket not found" :message="`Ticket #${id} doesn't exist or was deleted.`">
-        <RouterLink
-          :to="dashboardLink"
-          class="inline-flex h-10 items-center rounded-[10px] border border-brand-200 bg-white px-4 font-semibold text-brand-900 no-underline hover:bg-brand-50"
-        >
-          Back to dashboard
-        </RouterLink>
-      </EmptyState>
-    </div>
+    <EmptyState v-else-if="state === 'not-found'" icon="alert" title="Ticket not found" :message="`Ticket ${id} doesn't exist or was deleted.`">
+      <RouterLink :to="back.to.value" :class="backLinkClasses">Back to {{ project ? back.label.value.toLowerCase() : 'projects' }}</RouterLink>
+    </EmptyState>
 
-    <div v-else-if="state === 'error' && !ticket" class="rounded-2xl border border-line bg-white">
-      <EmptyState tone="danger" icon="alertCircle" title="Couldn't load this ticket" :message="detail.errorMessage.value">
-        <BaseButton variant="primary" icon="refresh" @click="detail.reload()">Try again</BaseButton>
-      </EmptyState>
-    </div>
+    <EmptyState v-else-if="state === 'error' && !ticket" tone="danger" icon="alertCircle" title="Couldn't load this ticket" :message="detail.errorMessage.value">
+      <BaseButton variant="primary" icon="refresh" @click="detail.reload()">Try again</BaseButton>
+    </EmptyState>
 
     <template v-else-if="ticket">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div class="flex min-w-0 flex-col gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[13px] font-semibold text-ink-faint tabular-nums">#{{ ticket.id }}</span>
-            <UnreviewedTag v-if="ticket.isUnreviewed" />
+      <header class="flex flex-wrap items-start gap-4">
+        <TicketStub :ticket-key="ticket.key" :priority="ticket.priority" size="hero" class="min-w-0 flex-1 basis-[28rem]">
+          <div class="flex flex-col gap-2.5">
+            <h1 class="text-2xl leading-tight font-bold break-words text-ink">{{ ticket.title }}</h1>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <StatusBadge :status="ticket.status" />
+              <PriorityIndicator :priority="ticket.priority" />
+              <ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" />
+              <UnreviewedTag v-if="ticket.isUnreviewed" />
+            </div>
           </div>
-          <h1 class="font-display text-2xl leading-tight font-bold break-words text-ink">{{ ticket.title }}</h1>
-          <div class="flex flex-wrap items-center gap-3">
-            <StatusBadge :status="ticket.status" />
-            <PriorityIndicator :priority="ticket.priority" />
-            <ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" />
-          </div>
-        </div>
-        <div class="flex gap-2">
+        </TicketStub>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <BaseButton v-if="canAddToActive" icon="flag" :disabled="saving" @click="moveToSprint(sprints.active!.id)">Add to active sprint</BaseButton>
           <BaseButton v-if="!editing" icon="pencil" @click="editing = true">Edit</BaseButton>
           <BaseButton variant="danger-outline" icon="trash" @click="deleting = ticket">Delete</BaseButton>
         </div>
       </header>
 
-      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div class="flex min-w-0 flex-col gap-5">
-          <section aria-labelledby="description-heading" class="rounded-2xl border border-line bg-white p-5">
-            <h2 id="description-heading" class="mb-3 font-display text-base font-bold text-ink">
-              {{ editing ? 'Edit ticket' : 'Description' }}
-            </h2>
+      <div class="grid grid-cols-1 items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div class="flex min-w-0 flex-col gap-8">
+          <section aria-labelledby="description-heading" class="flex flex-col gap-3">
+            <h2 id="description-heading" class="text-lg font-bold text-ink">{{ editing ? 'Edit ticket' : 'Description' }}</h2>
             <TicketForm
               v-if="editing && formValues"
               :key="ticket.version"
@@ -173,7 +194,7 @@ async function confirmDelete(target: Ticket) {
               autofocus
               @cancel="editing = false"
             />
-            <p v-else class="leading-relaxed break-words whitespace-pre-wrap text-ink-soft">{{ ticket.description }}</p>
+            <p v-else class="max-w-[72ch] leading-relaxed break-words whitespace-pre-wrap text-ink-soft">{{ ticket.description }}</p>
           </section>
 
           <ActivityTimeline :items="detail.activity.value" :state="detail.activityState.value" @retry="detail.reloadActivity()">
@@ -183,7 +204,14 @@ async function confirmDelete(target: Ticket) {
           </ActivityTimeline>
         </div>
 
-        <TicketDetailsPanel :ticket="ticket" :team="team.members" :saving="saving" @update="(changes, message) => detail.update(changes, message)" />
+        <TicketDetailsPanel
+          :ticket="ticket"
+          :team="team.members"
+          :sprints="sprints.projectKey === ticket.projectKey ? sprints.sprints : []"
+          :saving="saving"
+          @update="(changes, message) => detail.update(changes, message)"
+          @sprint="moveToSprint($event === null ? BACKLOG : $event)"
+        />
       </div>
     </template>
 

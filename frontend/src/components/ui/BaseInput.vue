@@ -16,7 +16,7 @@ const {
   label: string
   error?: string
   hint?: string
-  type?: 'text' | 'email' | 'search'
+  type?: 'text' | 'email' | 'search' | 'date'
   maxlength?: number
   autocomplete?: string
 }>()
@@ -35,7 +35,7 @@ const id = useId()
         :autocomplete="autocomplete"
         :aria-invalid="invalid || undefined"
         :aria-describedby="describedBy"
-        :class="[controlClasses(invalid), 'h-[42px]']"
+        :class="[controlClasses(invalid), 'h-[38px]']"
       />
     </template>
   </FormField>

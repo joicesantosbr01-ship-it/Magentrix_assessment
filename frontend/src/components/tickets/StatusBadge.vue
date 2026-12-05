@@ -20,7 +20,7 @@ const DOTS: Record<TicketStatus, string> = {
 </script>
 
 <template>
-  <span :class="['inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap', STYLES[status]]">
+  <span :class="['inline-flex items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs leading-none font-semibold whitespace-nowrap', STYLES[status]]">
     <span :class="['size-2', DOTS[status]]" aria-hidden="true" />
     {{ STATUS_LABELS[status] }}
   </span>

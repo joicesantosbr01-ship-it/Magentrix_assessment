@@ -17,12 +17,19 @@ import {
 } from '@/types/ticket'
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/utils/labels'
 
-const { query, searchText, team, filtersActive } = defineProps<{
+/**
+ * Search, priority and (for the list) sprint, sort and status. The board uses the same bar without the
+ * list-only controls: its columns are the statuses and its cards are always most urgent first.
+ */
+const { query, searchText, filtersActive, sprintOptions, list = false } = defineProps<{
   query: TicketListQuery
   /** What is typed in the search box (it reaches `query.search` after a pause). */
   searchText: string
-  team: readonly string[]
   filtersActive: boolean
+  /** Sprints to offer in the sprint filter (list only). */
+  sprintOptions?: readonly SelectOption<string>[]
+  /** Show the sprint filter, sort and status chips. */
+  list?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -31,11 +38,13 @@ const emit = defineEmits<{
   clear: []
 }>()
 
+defineSlots<{ default?(): unknown }>()
+
 const searchId = useId()
 
 type StatusChoice = TicketStatus | 'All' | 'Several'
 const statusOptions: { value: StatusChoice; label: string }[] = [
-  { value: 'All', label: 'All' },
+  { value: 'All', label: 'All statuses' },
   ...TICKET_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
 ]
 const status = computed<StatusChoice>({
@@ -53,19 +62,20 @@ const priority = computed<TicketPriority | ''>({
   set: (value) => emit('change', { priority: value ? [value] : [] }),
 })
 
-const assigneeOptions = computed<SelectOption<string>[]>(() => {
-  const names = new Set(team)
-  // Keep a name from a shared URL selectable even if the team list hasn't loaded.
-  if (query.assignee && query.assignee !== 'none') names.add(query.assignee)
-  return [
-    { value: '', label: 'Anyone' },
-    { value: 'none', label: 'Unassigned' },
-    ...[...names].map((name) => ({ value: name, label: name })),
+const sprintChoices = computed<SelectOption<string>[]>(() => {
+  const options: SelectOption<string>[] = [
+    { value: '', label: 'Any sprint' },
+    { value: 'active', label: 'Active sprint' },
+    { value: 'none', label: 'Backlog' },
+    ...(sprintOptions ?? []),
   ]
+  // Keep a sprint from a shared URL selectable even before the sprints have loaded.
+  if (query.sprint && !options.some((o) => o.value === query.sprint)) options.push({ value: query.sprint, label: `Sprint ${query.sprint}` })
+  return options
 })
-const assignee = computed<string>({
-  get: () => query.assignee ?? '',
-  set: (value) => emit('change', { assignee: value || null }),
+const sprint = computed<string>({
+  get: () => query.sprint ?? '',
+  set: (value) => emit('change', { sprint: value || null }),
 })
 
 type SortKey = `${TicketSort}:${SortDirection}`
@@ -95,8 +105,8 @@ const sortOptions = computed(() =>
 
 <template>
   <div class="flex flex-col gap-3" role="search" aria-label="Filter tickets">
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="relative min-w-56 flex-1">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <div class="relative min-w-52 flex-1 sm:max-w-sm">
         <label :for="searchId" class="sr-only">Search tickets</label>
         <AppIcon name="search" :size="16" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint" />
         <input
@@ -104,25 +114,24 @@ const sortOptions = computed(() =>
           :value="searchText"
           type="search"
           :maxlength="MAX_SEARCH_LENGTH"
-          placeholder="Search title, description or customer…"
+          placeholder="Search title, description or customer"
           autocomplete="off"
-          :class="[controlClasses(false), 'h-[42px] pl-9']"
+          :class="[controlClasses(false), 'h-[38px] pl-9']"
           @input="emit('search', ($event.target as HTMLInputElement).value)"
         />
       </div>
-      <div class="min-w-36 flex-1 sm:w-40 sm:flex-none">
+      <div class="w-40">
         <BaseSelect v-model="priority" label="Priority" hide-label :options="priorityOptions" />
       </div>
-      <div class="min-w-36 flex-1 sm:w-40 sm:flex-none">
-        <BaseSelect v-model="assignee" label="Assignee" hide-label :options="assigneeOptions" />
+      <div v-if="list" class="w-40">
+        <BaseSelect v-model="sprint" label="Sprint" hide-label :options="sprintChoices" />
       </div>
-      <div class="min-w-48 flex-1 sm:w-52 sm:flex-none">
+      <div v-if="list" class="w-48">
         <BaseSelect v-model="sortKey" label="Sort by" hide-label :options="sortOptions" />
       </div>
+      <slot />
+      <BaseButton v-if="filtersActive" variant="ghost" size="sm" icon="x" class="ml-auto" @click="emit('clear')">Clear all filters</BaseButton>
     </div>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <SegmentedControl v-model="status" label="Status" :options="statusOptions" size="sm" />
-      <BaseButton v-if="filtersActive" variant="ghost" size="sm" icon="x" @click="emit('clear')">Clear all filters</BaseButton>
-    </div>
+    <SegmentedControl v-if="list" v-model="status" label="Status" :options="statusOptions" />
   </div>
 </template>

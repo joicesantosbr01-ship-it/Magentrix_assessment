@@ -3,7 +3,11 @@ import { computed } from 'vue'
 import type { TicketPriority } from '@/types/ticket'
 import { PRIORITY_LABELS } from '@/utils/labels'
 
-const { priority } = defineProps<{ priority: TicketPriority }>()
+const { priority, compact = false } = defineProps<{
+  priority: TicketPriority
+  /** Bars only; the name stays available to screen readers. */
+  compact?: boolean
+}>()
 
 const LEVEL: Record<TicketPriority, number> = { Low: 1, Medium: 2, High: 3 }
 const STYLES: Record<TicketPriority, { text: string; bar: string }> = {
@@ -16,7 +20,7 @@ const bars = computed(() => [1, 2, 3].map((n) => n <= LEVEL[priority]))
 </script>
 
 <template>
-  <span :class="['inline-flex items-center gap-2 text-[13px] font-semibold', STYLES[priority].text]">
+  <span :class="['inline-flex items-center gap-1.5 text-sm font-semibold', STYLES[priority].text]" :title="compact ? `${PRIORITY_LABELS[priority]} priority` : undefined">
     <span class="flex items-end gap-[2px]" aria-hidden="true">
       <span
         v-for="(on, i) in bars"
@@ -25,6 +29,6 @@ const bars = computed(() => [1, 2, 3].map((n) => n <= LEVEL[priority]))
         :style="{ height: `${6 + i * 4}px` }"
       />
     </span>
-    {{ PRIORITY_LABELS[priority] }}
+    <span :class="compact && 'sr-only'">{{ PRIORITY_LABELS[priority] }}<span v-if="compact"> priority</span></span>
   </span>
 </template>

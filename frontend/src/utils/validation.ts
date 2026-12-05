@@ -75,3 +75,48 @@ export function validateTicket<K extends keyof TicketFields>(fields: Pick<Ticket
 export function hasErrors(errors: FieldErrors): boolean {
   return Object.values(errors).some(Boolean)
 }
+
+// ---------------------------------------------------------------- projects and sprints (backend/Contracts)
+
+export const PROJECT_MESSAGES = {
+  name: 'Name is required (3–60 characters).',
+  key: 'Key must be 2–6 letters.',
+} as const
+
+export function validateProjectName(value: string): string | undefined {
+  const length = value.trim().length
+  return length >= 3 && length <= 60 ? undefined : PROJECT_MESSAGES.name
+}
+
+export function validateProjectKey(value: string): string | undefined {
+  return /^[A-Za-z]{2,6}$/.test(value.trim()) ? undefined : PROJECT_MESSAGES.key
+}
+
+/** "Customer Onboarding" -> "CO", "Billing" -> "BILL": initials for several words, else the first letters. */
+export function suggestProjectKey(name: string): string {
+  const words = name
+    .toUpperCase()
+    .split(/[^A-Z]+/)
+    .filter(Boolean)
+  if (words.length === 0) return ''
+  return words.length === 1 ? words[0]!.slice(0, 4) : words.map((w) => w[0]).join('').slice(0, 6)
+}
+
+export const SPRINT_MESSAGES = {
+  name: 'Name is required (up to 60 characters).',
+  goal: 'Goal can be at most 200 characters.',
+  startDate: 'Choose a start date.',
+  endDate: 'End date must be after the start date.',
+} as const
+
+export function validateSprintName(value: string): string | undefined {
+  const length = value.trim().length
+  return length > 0 && length <= 60 ? undefined : SPRINT_MESSAGES.name
+}
+
+/** Both are ISO dates (2026-12-05), which compare correctly as text. */
+export function validateSprintDates(start: string, end: string, required = false): { startDate?: string; endDate?: string } {
+  if (required && !start) return { startDate: SPRINT_MESSAGES.startDate }
+  if (required && !end) return { endDate: SPRINT_MESSAGES.endDate }
+  return start && end && end <= start ? { endDate: SPRINT_MESSAGES.endDate } : {}
+}

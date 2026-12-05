@@ -12,6 +12,8 @@ import type {
 /** Builds the API query string; defaults are left out so URLs stay short. */
 export function toSearchParams(query: Partial<TicketListQuery>): URLSearchParams {
   const params = new URLSearchParams()
+  if (query.project) params.set('project', query.project)
+  if (query.sprint) params.set('sprint', query.sprint)
   query.status?.forEach((s) => params.append('status', s))
   query.priority?.forEach((p) => params.append('priority', p))
   if (query.assignee) params.set('assignee', query.assignee)

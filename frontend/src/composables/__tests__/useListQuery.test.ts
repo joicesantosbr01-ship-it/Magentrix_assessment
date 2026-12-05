@@ -28,8 +28,13 @@ describe('parseListQuery', () => {
         sortDir: 'Asc',
         page: '3',
         pageSize: '50',
+        sprint: 'Active',
+        project: 'BILL',
       }),
     ).toEqual<TicketListQuery>({
+      // The project is never read from the query string: it comes from the route.
+      project: null,
+      sprint: 'active',
       status: ['Open', 'InProgress'],
       priority: ['High'],
       assignee: 'Dana Lee',
@@ -67,6 +72,8 @@ describe('toRouteQuery', () => {
 
   it('round-trips through the URL', () => {
     const query: TicketListQuery = {
+      project: null,
+      sprint: '12',
       status: ['Open', 'Resolved'],
       priority: ['High', 'Low'],
       assignee: 'none',

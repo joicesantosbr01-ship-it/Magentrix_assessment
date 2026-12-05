@@ -16,7 +16,6 @@ const { title, size = 'md', showClose = true } = defineProps<{
 
 defineSlots<{
   default(): unknown
-  icon?(): unknown
   footer?(): unknown
 }>()
 
@@ -90,7 +89,7 @@ const WIDTHS = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[720px]' }
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[rgba(30,16,53,0.45)] p-4 sm:items-center"
+      class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[rgba(30,16,53,0.5)] p-4 sm:items-center"
       @keydown="onKeydown"
       @mousedown.self="close"
     >
@@ -100,18 +99,15 @@ const WIDTHS = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[720px]' }
         aria-modal="true"
         :aria-labelledby="titleId"
         tabindex="-1"
-        :class="['my-8 flex w-full flex-col gap-4 rounded-2xl bg-white p-6 shadow-[0_20px_50px_rgba(30,16,53,0.3)] focus:outline-none', WIDTHS[size]]"
+        :class="['my-8 flex w-full animate-float-in flex-col gap-4 rounded-(--radius-float) bg-white p-6 shadow-(--shadow-float) focus:outline-none', WIDTHS[size]]"
       >
         <div class="flex items-start justify-between gap-4">
-          <div class="flex flex-col gap-3">
-            <slot name="icon" />
-            <h2 :id="titleId" class="font-display text-xl font-bold text-ink">{{ title }}</h2>
-          </div>
+          <h2 :id="titleId" class="text-xl leading-tight font-bold text-ink">{{ title }}</h2>
           <button
             v-if="showClose"
             type="button"
             aria-label="Close"
-            class="flex size-9 items-center justify-center rounded-lg bg-[#f4f1fa] text-ink-soft hover:bg-brand-100"
+            class="-mt-1 -mr-2 flex size-8 shrink-0 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-lane hover:text-ink"
             @click="close"
           >
             <AppIcon name="x" :size="18" />

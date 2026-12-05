@@ -12,7 +12,7 @@ const to = computed(() => Math.min(total, page * pageSize))
 </script>
 
 <template>
-  <nav aria-label="Pagination" class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-[13px] text-ink-muted">
+  <nav aria-label="Pagination" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-ink-muted">
     <p aria-live="polite">
       Showing <strong class="font-semibold text-ink">{{ from }}–{{ to }}</strong> of
       <strong class="font-semibold text-ink">{{ total }}</strong> tickets

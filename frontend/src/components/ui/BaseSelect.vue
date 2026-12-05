@@ -30,7 +30,7 @@ const id = useId()
         :disabled="disabled"
         :aria-invalid="invalid || undefined"
         :aria-describedby="describedBy"
-        :class="[controlClasses(invalid), 'h-[42px] pr-8 disabled:opacity-60']"
+        :class="[controlClasses(invalid), 'h-[38px] pr-8 disabled:opacity-60']"
       >
         <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>

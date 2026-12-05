@@ -3,6 +3,9 @@ import { createPinia } from 'pinia'
 import router from './router'
 import App from './App.vue'
 import { useTicketsStore } from './stores/tickets'
+// Self-hosted variable fonts: no request leaves the app, and the design is the same offline.
+import '@fontsource-variable/bricolage-grotesque/standard.css'
+import '@fontsource-variable/atkinson-hyperlegible-next'
 import './style.css'
 
 const app = createApp(App)

@@ -97,7 +97,7 @@ describe('tickets store: deleteTicket with undo', () => {
     store.deleteTicket(2)
     expect(store.list.map((t) => t.id)).toEqual([1, 3])
     expect(store.total).toBe(2)
-    expect(useToastStore().toasts.at(-1)).toMatchObject({ message: 'Ticket #2 deleted', action: { label: 'Undo' } })
+    expect(useToastStore().toasts.at(-1)).toMatchObject({ message: 'SUP-2 deleted', action: { label: 'Undo' } })
 
     await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS - 1)
     expect(del).not.toHaveBeenCalled()
@@ -176,6 +176,7 @@ describe('tickets store: createTicket', () => {
       customerEmail: 'c@d.co',
       priority: 'Low',
       assignee: null,
+      projectKey: 'SUP',
     })
     expect(result).toEqual({ ok: true, ticket: created })
     expect(store.byId[99]).toEqual(created)
@@ -188,7 +189,7 @@ describe('tickets store: createTicket', () => {
     vi.spyOn(ticketsApi, 'create').mockRejectedValue(
       new ApiError(400, 'One or more validation errors occurred.', undefined, { customerEmail: 'Enter a valid email address.' }),
     )
-    const result = await store.createTicket({ title: 'abc', description: 'd', customerName: 'c', customerEmail: 'x', priority: 'Low', assignee: null })
+    const result = await store.createTicket({ title: 'abc', description: 'd', customerName: 'c', customerEmail: 'x', priority: 'Low', assignee: null, projectKey: 'SUP' })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.fieldErrors).toEqual({ customerEmail: 'Enter a valid email address.' })
   })

@@ -3,12 +3,23 @@ import { computed, readonly, ref, shallowRef } from 'vue'
 import { ApiError, isAbortError } from '@/api/client'
 import { ticketsApi } from '@/api/tickets'
 import { UNDO_WINDOW_MS } from '@/config'
-import { useToastStore } from '@/stores/toasts'
+import { useToastStore, type ToastAction } from '@/stores/toasts'
 import type { CreateTicketInput, Ticket, TicketListQuery, UpdateTicketInput } from '@/types/ticket'
 
 export type ListStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export type UpdateResult = { ok: true; ticket: Ticket } | { ok: false; error: ApiError }
+
+export interface UpdateOptions {
+  successMessage?: string
+  /** A button on the success message, e.g. Undo after a move. */
+  action?: ToastAction
+  /** Extra values to show while saving that the request itself doesn't carry (e.g. the new sprint's name). */
+  optimistic?: Partial<Ticket>
+}
+
+/** Title the API gives a 409 caused by an out-of-date version (other 409s are rules, e.g. a completed sprint). */
+const STALE_TITLE = 'This ticket was changed by someone else'
 
 export function toApiError(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError(0, 'Something went wrong. Please try again.')
@@ -46,6 +57,13 @@ export const useTicketsStore = defineStore('tickets', () => {
   let controller: AbortController | undefined
   let latestRequest = 0
   const pendingDeletes = new Map<number, PendingDelete>()
+  /** The same ids, reactive, so the board and backlog hide a ticket during its Undo window too. */
+  const pendingDeleteIds = ref(new Set<number>())
+
+  /** "BILL-12" when the ticket is known, for messages. */
+  function label(id: number): string {
+    return byId.value[id]?.key ?? `Ticket #${id}`
+  }
 
   function upsert(ticket: Ticket) {
     byId.value[ticket.id] = ticket
@@ -101,6 +119,18 @@ export const useTicketsStore = defineStore('tickets', () => {
     }
   }
 
+  /** Empties the list when the project changes, so the previous project's rows never show under the new name. */
+  function resetList() {
+    controller?.abort()
+    controller = undefined
+    latestRequest++
+    listIds.value = []
+    total.value = 0
+    status.value = 'idle'
+    error.value = null
+    lastQuery.value = null
+  }
+
   /** Reloads the current page, e.g. after Try again or after a ticket was created or deleted. */
   function refresh() {
     return lastQuery.value ? fetchList(lastQuery.value) : Promise.resolve()
@@ -131,10 +161,11 @@ export const useTicketsStore = defineStore('tickets', () => {
   // ---------------------------------------------------------------- updating
 
   function reloadTicket(id: number) {
+    const name = label(id)
     fetchTicket(id).catch((e) => {
       const err = toApiError(e)
       if (err.isNotFound) forget(id)
-      toasts.error(err.isNotFound ? `Ticket #${id} no longer exists.` : `Couldn't reload ticket #${id}.`)
+      toasts.error(err.isNotFound ? `${name} no longer exists.` : `Couldn't reload ${name}.`)
     })
   }
 
@@ -146,7 +177,7 @@ export const useTicketsStore = defineStore('tickets', () => {
   async function updateTicket(
     id: number,
     changes: UpdateTicketInput,
-    options: { successMessage?: string } = {},
+    options: UpdateOptions = {},
   ): Promise<UpdateResult> {
     const before = byId.value[id]
     if (!before) return { ok: false, error: new ApiError(404, 'Ticket not found') }
@@ -157,6 +188,8 @@ export const useTicketsStore = defineStore('tickets', () => {
       ...before,
       ...changes,
       assignee: changes.assignee === undefined ? before.assignee : changes.assignee || null,
+      sprintId: changes.sprintId === undefined ? before.sprintId : changes.sprintId || null,
+      ...options.optimistic,
     }
     upsert(optimistic)
     savingIds.value.add(id)
@@ -165,24 +198,25 @@ export const useTicketsStore = defineStore('tickets', () => {
       const saved = await ticketsApi.update(id, changes, before.version)
       upsert(saved)
       revision.value++
-      toasts.success(options.successMessage ?? `Ticket #${id} updated`)
+      toasts.success(options.successMessage ?? `${saved.key} updated`, { action: options.action })
       return { ok: true, ticket: saved }
     } catch (e) {
       const err = toApiError(e)
       if (err.isNotFound) {
         forget(id)
-        toasts.error(`Ticket #${id} no longer exists.`)
+        toasts.error(`${before.key} no longer exists.`)
       } else {
         upsert(before)
-        if (err.isConflict) {
-          toasts.warning(`Ticket #${id} was changed by someone else, so your change wasn't saved.`, {
+        if (err.isConflict && err.title === STALE_TITLE) {
+          toasts.warning(`${before.key} was changed by someone else, so your change wasn't saved.`, {
             action: { label: 'Reload', run: () => reloadTicket(id) },
             timeout: 10_000,
           })
-        } else if (err.status === 400) {
-          toasts.error(`Couldn't save ticket #${id}: ${err.message}`)
+        } else if (err.isConflict || err.status === 400) {
+          // A rule refused it (e.g. the sprint was completed meanwhile); the server's sentence says why.
+          toasts.error(`Couldn't save ${before.key}: ${err.message}`)
         } else {
-          toasts.error(`Couldn't update ticket #${id}. Your change was undone.`)
+          toasts.error(`Couldn't update ${before.key}. Your change was undone.`)
         }
       }
       return { ok: false, error: err }
@@ -206,6 +240,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!pending) return
     clearTimeout(pending.timer)
     pendingDeletes.delete(id)
+    pendingDeleteIds.value.delete(id)
     toasts.dismiss(pending.toastId)
 
     try {
@@ -214,7 +249,7 @@ export const useTicketsStore = defineStore('tickets', () => {
       const err = toApiError(e)
       if (!err.isNotFound) {
         restore(id, pending.index)
-        toasts.error(`Couldn't delete ticket #${id}. It has been restored.`)
+        toasts.error(`Couldn't delete ${label(id)}. It has been restored.`)
         return
       }
       // Already gone on the server: that is the outcome we wanted.
@@ -230,13 +265,15 @@ export const useTicketsStore = defineStore('tickets', () => {
    */
   function deleteTicket(id: number) {
     if (pendingDeletes.has(id)) return
+    const name = label(id)
     const index = removeFromList(id)
-    const toastId = toasts.success(`Ticket #${id} deleted`, {
+    const toastId = toasts.success(`${name} deleted`, {
       action: { label: 'Undo', run: () => undoDelete(id) },
       timeout: UNDO_WINDOW_MS,
     })
     const timer = setTimeout(() => sendDelete(id), UNDO_WINDOW_MS)
     pendingDeletes.set(id, { timer, index, toastId })
+    pendingDeleteIds.value.add(id)
   }
 
   function undoDelete(id: number) {
@@ -244,9 +281,10 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!pending) return
     clearTimeout(pending.timer)
     pendingDeletes.delete(id)
+    pendingDeleteIds.value.delete(id)
     toasts.dismiss(pending.toastId)
     restore(id, pending.index)
-    toasts.success(`Ticket #${id} restored`)
+    toasts.success(`${label(id)} restored`)
   }
 
   /** Sends every delete still waiting for its Undo window (keepalive lets it finish during navigation). */
@@ -265,10 +303,11 @@ export const useTicketsStore = defineStore('tickets', () => {
     lastQuery: readonly(lastQuery),
     revision: readonly(revision),
     isSaving: (id: number) => savingIds.value.has(id),
-    isPendingDelete: (id: number) => pendingDeletes.has(id),
+    isPendingDelete: (id: number) => pendingDeleteIds.value.has(id),
     /** For changes made outside updateTicket (e.g. a comment) that move counts. */
     notifyChanged: () => void revision.value++,
     fetchList,
+    resetList,
     refresh,
     fetchTicket,
     upsert,

@@ -30,6 +30,12 @@ export interface Ticket {
   responseLabel: string
   isUnreviewed: boolean
   version: number
+  projectKey: string
+  /** Project key + id, e.g. BILL-12. For display; `id` is what routes and the API use. */
+  key: string
+  /** null = in the project's backlog. */
+  sprintId: number | null
+  sprintName: string | null
 }
 
 export interface PagedResult<T> {
@@ -46,9 +52,12 @@ export interface CreateTicketInput {
   customerEmail: string
   priority: TicketPriority
   assignee: string | null
+  projectKey: string
+  /** A planned or active sprint of the project; left out = backlog. */
+  sprintId?: number | null
 }
 
-/** Partial update: omitted fields stay unchanged. `assignee: ''` unassigns. */
+/** Partial update: omitted fields stay unchanged. `assignee: ''` unassigns; `sprintId: 0` moves to the backlog. */
 export interface UpdateTicketInput {
   title?: string
   description?: string
@@ -57,6 +66,7 @@ export interface UpdateTicketInput {
   assignee?: string
   customerName?: string
   customerEmail?: string
+  sprintId?: number
 }
 
 export interface TicketComment {
@@ -80,6 +90,10 @@ export type ActivityItem =
     }
 
 export interface TicketListQuery {
+  /** Project key. Comes from the route, never from the query string. */
+  project: string | null
+  /** A sprint id, 'active' for the running sprint or 'none' for the backlog. */
+  sprint: string | null
   status: readonly TicketStatus[]
   priority: readonly TicketPriority[]
   /** A team member's name, or 'none' for unassigned. */

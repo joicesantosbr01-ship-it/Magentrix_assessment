@@ -28,7 +28,7 @@ async function submit() {
 
 <template>
   <form class="flex flex-col gap-2.5" @submit.prevent="submit">
-    <label :for="id" class="flex items-center gap-2 text-[13px] text-ink-muted">
+    <label :for="id" class="flex items-center gap-2 text-sm text-ink-muted">
       <span class="flex size-6 items-center justify-center rounded-full bg-brand-300 text-[10px] font-bold text-[#2e1065]" aria-hidden="true">
         {{ CURRENT_USER.initials }}
       </span>

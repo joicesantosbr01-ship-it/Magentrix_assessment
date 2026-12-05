@@ -31,7 +31,7 @@ const detail = computed(() =>
 <template>
   <div class="flex flex-col gap-2.5">
     <div class="flex items-center justify-between gap-2">
-      <h3 class="text-[13px] font-semibold text-ink-soft">First response target</h3>
+      <h3 class="font-sans text-sm font-semibold text-ink-soft">First response target</h3>
       <ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" />
     </div>
     <div

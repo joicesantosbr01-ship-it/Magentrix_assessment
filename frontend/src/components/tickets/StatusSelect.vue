@@ -3,9 +3,10 @@ import { TICKET_STATUSES, type TicketStatus } from '@/types/ticket'
 import { STATUS_LABELS } from '@/utils/labels'
 
 /** Status pill that is also a select, for changing status straight from the list. */
-const { status, ticketId, disabled = false } = defineProps<{
+const { status, ticketKey, disabled = false } = defineProps<{
   status: TicketStatus
-  ticketId: number
+  /** Display key for the accessible name, e.g. BILL-12. */
+  ticketKey: string
   disabled?: boolean
 }>()
 
@@ -29,9 +30,9 @@ function onChange(event: Event) {
     <select
       :value="status"
       :disabled="disabled"
-      :aria-label="`Status of ticket #${ticketId}`"
+      :aria-label="`Status of ${ticketKey}`"
       :class="[
-        'h-7 cursor-pointer appearance-none rounded-full border border-transparent py-0 pr-7 pl-3 text-xs font-semibold',
+        'h-7 cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-transparent py-0 pr-6 pl-2 text-xs font-semibold',
         'hover:border-current/30 focus-visible:border-current disabled:cursor-progress disabled:opacity-70',
         STYLES[status],
       ]"
@@ -40,7 +41,7 @@ function onChange(event: Event) {
       <option v-for="s in TICKET_STATUSES" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
     </select>
     <svg
-      class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2"
+      class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2"
       :class="STYLES[status]"
       width="10"
       height="10"

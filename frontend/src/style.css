@@ -1,13 +1,24 @@
 @import "tailwindcss";
 
 /*
- * Design tokens from the "Support Dashboard UI Design" canvas (Component library board).
- * Status, priority and response colours are paired fg/bg values chosen for 4.5:1 contrast,
- * and each status bar colour differs in lightness as well as hue.
+ * "Ticket stock": a ticket looks like a ticket, and it is the only paper on the desk.
+ * Tickets (and things that float: dialogs, menus, toasts) are the only white, raised surfaces.
+ * Everything else sits flat on the canvas, separated by spacing and 1px rules.
+ * Colours are unchanged from the first version; type, shape, elevation and motion are new.
  */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, sans-serif;
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Atkinson Hyperlegible Next Variable", ui-sans-serif, sans-serif;
+
+  /* 1.2 scale on a 14px base: 12, 14, 17, 20, 24, 29, 35 */
+  --text-xs: 0.857rem;
+  --text-sm: 0.929rem;
+  --text-base: 1rem;
+  --text-lg: 1.214rem;
+  --text-xl: 1.429rem;
+  --text-2xl: 1.714rem;
+  --text-3xl: 2.071rem;
+  --text-4xl: 2.5rem;
 
   --color-brand-50: #f5f3ff;
   --color-brand-100: #ede9fe;
@@ -24,14 +35,16 @@
   --color-brand-nav-hover: #2d1a52;
 
   --color-canvas: #f6f5fa;
+  --color-lane: #eeebf6;
   --color-surface-muted: #fbfafe;
   --color-ink: #1c1530;
   --color-ink-soft: #3b3550;
   --color-ink-muted: #5b5670;
   --color-ink-faint: #6b6585;
-  --color-line: #ece8f5;
-  --color-line-soft: #f0edf7;
-  --color-track: #f1eef8;
+  --color-line: #e2ddef;
+  --color-line-soft: #ece8f5;
+  --color-rule: #cfc8e3;
+  --color-track: #e9e5f3;
 
   --color-open-fg: #1e40af;
   --color-open-bg: #dbeafe;
@@ -52,24 +65,52 @@
   --color-medium-bar: #f59e0b;
   --color-low-fg: #475569;
   --color-low-bar: #64748b;
-  --color-bar-off: #e5e1ee;
+  --color-bar-off: #d9d4e6;
 
   --color-overdue-fg: #991b1b;
   --color-overdue-bg: #fee2e2;
   --color-soon-fg: #92400e;
   --color-soon-bg: #fef3c7;
   --color-ontrack-fg: #3b3550;
-  --color-ontrack-bg: #f1eef8;
+  --color-ontrack-bg: #e9e5f3;
   --color-met-fg: #065f46;
   --color-met-bg: #d1fae5;
   --color-missed-fg: #9a3412;
   --color-missed-bg: #ffedd5;
 
+  /* Three corner sizes, each with one job. Page sections have none. */
+  --radius-ticket: 6px;
+  --radius-control: 8px;
+  --radius-float: 12px;
+
+  /* The only shadows in the app. */
+  --shadow-ticket: 0 0 0 1px rgb(30 16 53 / 0.07), 0 1px 2px rgb(30 16 53 / 0.1);
+  --shadow-lift: 0 14px 28px rgb(30 16 53 / 0.28);
+  --shadow-float: 0 18px 44px rgb(30 16 53 / 0.3);
+
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+
   --animate-skeleton: skeleton 1.4s ease-in-out infinite;
+  --animate-settle: settle 180ms var(--ease-settle);
+  --animate-float-in: float-in 120ms ease-out;
 
   @keyframes skeleton {
     50% {
       opacity: 0.45;
+    }
+  }
+
+  /* A dropped or moved ticket lands; nothing animates unless the manager did something. */
+  @keyframes settle {
+    from {
+      transform: translateY(-6px) scale(1.02);
+    }
+  }
+
+  @keyframes float-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
     }
   }
 }
@@ -78,6 +119,13 @@
   html {
     @apply bg-canvas font-sans text-ink antialiased;
     font-size: 14px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    font-optical-sizing: auto;
   }
 
   /* One visible focus style for every interactive element, keyboard users only. */
@@ -91,6 +139,153 @@
   }
 }
 
+@layer components {
+  /*
+   * The ticket. A stub carries the key, a perforation separates it from the body, and the leading edge
+   * is the priority colour (set --ticket-edge). The notches are cut with a mask, so the shadow is a
+   * drop-shadow on the wrapper: it follows the notched outline instead of a plain box.
+   */
+  .ticket {
+    --stub-width: 4.25rem;
+    --notch: 5px;
+    --ticket-edge: var(--color-low-bar);
+    position: relative;
+    border-radius: var(--radius-ticket);
+    filter: drop-shadow(0 0 0.5px rgb(30 16 53 / 0.35)) drop-shadow(0 1px 1.5px rgb(30 16 53 / 0.12));
+  }
+
+  .ticket-paper {
+    display: grid;
+    grid-template-columns: var(--stub-width) minmax(0, 1fr);
+    min-height: 100%;
+    border-radius: var(--radius-ticket);
+    background: #fff;
+    border-inline-start: 4px solid var(--ticket-edge);
+    -webkit-mask:
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+    mask:
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+  }
+
+  .ticket-stub {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 0.6rem 0.5rem 0.6rem 0.6rem;
+    font-family: var(--font-display);
+    line-height: 1;
+  }
+
+  .ticket-stub-project {
+    font-size: 0.786rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--color-ink-faint);
+  }
+
+  .ticket-stub-number {
+    font-size: 1.429rem;
+    font-weight: 700;
+    font-stretch: 82%;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+
+  .ticket-body {
+    min-width: 0;
+    border-inline-start: 2px dotted var(--color-rule);
+    padding: 0.65rem 0.75rem 0.65rem 0.8rem;
+  }
+
+  .ticket[data-priority="High"] {
+    --ticket-edge: var(--color-high-bar);
+  }
+
+  .ticket[data-priority="Medium"] {
+    --ticket-edge: var(--color-medium-bar);
+  }
+
+  .ticket[data-priority="Low"] {
+    --ticket-edge: var(--color-low-bar);
+  }
+
+  /* The large ticket at the top of the detail page. */
+  .ticket-hero {
+    --stub-width: 6.5rem;
+    --notch: 8px;
+  }
+
+  .ticket-hero .ticket-paper {
+    border-inline-start-width: 6px;
+    -webkit-mask:
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 6px) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 6px) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+    mask:
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 6px) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at calc(var(--stub-width) + 6px) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+  }
+
+  .ticket-hero .ticket-stub {
+    padding: 1.1rem 0.75rem 1.1rem 1rem;
+    gap: 3px;
+  }
+
+  .ticket-hero .ticket-stub-project {
+    font-size: 0.929rem;
+  }
+
+  .ticket-hero .ticket-stub-number {
+    font-size: 2.5rem;
+  }
+
+  .ticket-hero .ticket-body {
+    padding: 1.1rem 1.25rem;
+  }
+
+  /* The stub on its own, torn off: the leading cell of list and backlog rows. */
+  .ticket-chip {
+    --ticket-edge: var(--color-low-bar);
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    min-width: 5.2rem;
+    border-radius: 4px;
+    border-inline-start: 4px solid var(--ticket-edge);
+    border-inline-end: 2px dotted var(--color-rule);
+    background: #fff;
+    box-shadow: var(--shadow-ticket);
+    padding: 0.32rem 0.55rem 0.32rem 0.5rem;
+    font-family: var(--font-display);
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .ticket-chip[data-priority="High"] {
+    --ticket-edge: var(--color-high-bar);
+  }
+
+  .ticket-chip[data-priority="Medium"] {
+    --ticket-edge: var(--color-medium-bar);
+  }
+
+  .ticket-chip .ticket-stub-number {
+    font-size: 1.071rem;
+  }
+
+  /* While a ticket is dragged its place stays visible, faded. */
+  .is-dragging {
+    opacity: 0.4;
+  }
+
+  /* The rule that divides flat page sections. */
+  .rule-top {
+    border-top: 1px solid var(--color-rule);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -98,4 +293,16 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The copy of a ticket that follows the pointer: lifted off the desk and slightly tilted. */
+.drag-preview {
+  transform: rotate(2deg);
+  filter: drop-shadow(0 14px 16px rgb(30 16 53 / 0.3));
+}
+
+.drag-preview:not(.ticket) {
+  box-shadow: var(--shadow-lift);
+  background: #fff;
+  border-radius: var(--radius-ticket);
 }
