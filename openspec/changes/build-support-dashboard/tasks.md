@@ -28,10 +28,10 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 4. Listing, filtering, sorting and search
 
-- [ ] 4.1 Add `TicketListQuery` (status[], priority[], assignee, view, search ≤200, sortBy, sortDir, page, pageSize 1–100 default 25) with 400 on invalid values; bind repeated query parameters
-- [ ] 4.2 Implement filtering in the EF query: statuses (any), priorities (any), assignee / `none`, saved views (unreviewed, overdue, high, unassigned) and case-insensitive search over title, description, customer name and email
-- [ ] 4.3 Implement sorting by created, updated, priority, status and urgency (response state rank then priority) with newest-first tie-break, defaulting to urgency; return `{items,totalCount,page,pageSize}`
-- [ ] 4.4 Write tests for every ticket-listing API scenario (paging defaults and limit, combined filters, unassigned, each view, search ignores case and matches email, each sort order and tie-break, invalid values 400); verify `dotnet test` passes
+- [x] 4.1 Add `TicketListQuery` (status[], priority[], assignee, view, search ≤200, sortBy, sortDir, page, pageSize 1–100 default 25) with 400 on invalid values; bind repeated query parameters
+- [x] 4.2 Implement filtering in the EF query: statuses (any), priorities (any), assignee / `none`, saved views (unreviewed, overdue, high, unassigned) and case-insensitive search over title, description, customer name and email
+- [x] 4.3 Implement sorting by created, updated, priority, status and urgency (response state rank then priority) with newest-first tie-break, defaulting to urgency; return `{items,totalCount,page,pageSize}`
+- [x] 4.4 Write tests for every ticket-listing API scenario (paging defaults and limit, combined filters, unassigned, each view, search ignores case and matches email, each sort order and tie-break, invalid values 400); verify `dotnet test` passes
 
 ## 5. Comments and activity history
 
