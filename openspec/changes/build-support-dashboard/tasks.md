@@ -72,10 +72,10 @@ Each group ends in a working app with green tests and is committed on its own, s
 ## 10. Dashboard overview
 
 - [ ] 10.1 Implement `dashboardStore` (summary fetch, refresh after any ticket create/update/delete) and the header with greeting, date, summary sentence, Refresh and New ticket buttons
-- [ ] 10.2 Build KpiTile ×4 (Unreviewed, Past response target, High priority open, Unassigned) that toggle the `view` filter, with the "Showing view · Clear" bar above the list
-- [ ] 10.3 Build StatusBreakdown (proportional bar with accessible label + clickable counts) and TeamWorkload rows
-- [ ] 10.4 Add saved views with live counts to the sidebar
-- [ ] 10.5 Verify in the browser every dashboard-overview scenario, including counts changing after an inline status change without reload; add a component test that a tile click sets the view query parameter
+- [x] 10.2 Build KpiTile ×4 (Unreviewed, Past response target, High priority open, Unassigned) that toggle the `view` filter, with the "Showing view · Clear" bar above the list
+- [x] 10.3 Build StatusBreakdown (proportional bar with accessible label + clickable counts) and TeamWorkload rows
+- [x] 10.4 Add saved views with live counts to the sidebar
+- [x] 10.5 Verify in the browser every dashboard-overview scenario, including counts changing after an inline status change without reload; add a component test that a tile click sets the view query parameter
 
 ## 11. Ticket detail page
 

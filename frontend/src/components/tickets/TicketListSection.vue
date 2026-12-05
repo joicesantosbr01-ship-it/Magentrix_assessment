@@ -13,7 +13,7 @@ import { useListQuery } from '@/composables/useListQuery'
 import { useTeamStore } from '@/stores/team'
 import { useTicketsStore } from '@/stores/tickets'
 import type { Ticket, TicketStatus } from '@/types/ticket'
-import { STATUS_LABELS } from '@/utils/labels'
+import { STATUS_LABELS, VIEW_LABELS } from '@/utils/labels'
 
 const list = useListQuery()
 const tickets = useTicketsStore()
@@ -57,6 +57,16 @@ const errorMessage = computed(() =>
       <div class="flex items-baseline justify-between gap-3">
         <h2 id="ticket-list-heading" class="font-display text-lg font-bold text-ink">Tickets</h2>
         <span v-if="tickets.status === 'ready'" class="text-[13px] text-ink-muted tabular-nums">{{ tickets.total }} total</span>
+      </div>
+      <div
+        v-if="list.query.value.view"
+        class="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-[13px] text-brand-900"
+      >
+        <span>Showing view: <strong class="font-semibold">{{ VIEW_LABELS[list.query.value.view] }}</strong></span>
+        <span aria-hidden="true">·</span>
+        <button type="button" class="font-semibold text-brand-700 underline-offset-2 hover:underline" @click="list.update({ view: null })">
+          Clear<span class="sr-only"> view</span>
+        </button>
       </div>
       <TicketFilters
         :query="list.query.value"

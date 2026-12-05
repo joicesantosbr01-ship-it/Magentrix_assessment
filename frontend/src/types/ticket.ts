@@ -105,5 +105,5 @@ export interface DashboardSummary {
   overdue: number
   highOpen: number
   unassignedOpen: number
-  workload: WorkloadEntry[]
+  workload: readonly WorkloadEntry[]
 }

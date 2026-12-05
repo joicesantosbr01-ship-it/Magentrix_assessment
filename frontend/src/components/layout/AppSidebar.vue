@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import SavedViews from './SavedViews.vue'
 import { CURRENT_USER } from '@/config'
 
-defineSlots<{ default?(): unknown }>()
+const route = useRoute()
 </script>
 
 <template>
@@ -29,14 +31,17 @@ defineSlots<{ default?(): unknown }>()
       <RouterLink
         to="/"
         class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-brand-200 no-underline hover:bg-brand-nav-hover"
-        exact-active-class="bg-brand-nav font-semibold !text-white"
+        :class="{ 'bg-brand-nav font-semibold !text-white': route.path === '/' && !route.query.view }"
+        :aria-current="route.path === '/' && !route.query.view ? 'page' : undefined"
+        active-class=""
+        exact-active-class=""
       >
         <AppIcon name="dashboard" />
         Dashboard
       </RouterLink>
     </nav>
 
-    <slot />
+    <SavedViews />
 
     <div class="mt-auto hidden items-center gap-2.5 border-t border-brand-nav pt-4 md:flex">
       <span class="flex size-[34px] items-center justify-center rounded-full bg-brand-300 text-[13px] font-bold text-[#2e1065]">
