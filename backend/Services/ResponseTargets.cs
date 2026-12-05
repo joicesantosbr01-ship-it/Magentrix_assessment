@@ -66,7 +66,10 @@ public static class ResponseTargets
         return new ResponseStatus(state, label);
     }
 
-    /// <summary>Formats a span as whole minutes, hours or days, rounded down: "30m", "3h", "2d".</summary>
+    /// <summary>
+    /// Formats a span in at most two units, the smaller one left out when it is zero: "30m", "3h 59m", "2d 23h".
+    /// A single whole unit would be off by almost a full hour or day ("2d" for 71h 59m).
+    /// </summary>
     public static string FormatDuration(TimeSpan span)
     {
         if (span < TimeSpan.Zero)
@@ -74,11 +77,18 @@ public static class ResponseTargets
             span = span.Negate();
         }
 
-        if (span.TotalMinutes < 60)
+        var minutes = Math.Max(1, (long)span.TotalMinutes);
+        if (minutes < 60)
         {
-            return $"{Math.Max(1, (int)span.TotalMinutes)}m";
+            return $"{minutes}m";
         }
 
-        return span.TotalHours < 48 ? $"{(int)span.TotalHours}h" : $"{(int)span.TotalDays}d";
+        var hours = minutes / 60;
+        if (hours < 48)
+        {
+            return minutes % 60 == 0 ? $"{hours}h" : $"{hours}h {minutes % 60}m";
+        }
+
+        return hours % 24 == 0 ? $"{hours / 24}d" : $"{hours / 24}d {hours % 24}h";
     }
 }

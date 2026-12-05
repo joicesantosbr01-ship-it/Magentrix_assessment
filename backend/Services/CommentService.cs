@@ -35,19 +35,26 @@ public sealed class CommentService(SupportDbContext db, ICurrentUser currentUser
             throw new RequestValidationException("text", AddCommentRequest.TextMessage);
         }
 
-        var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == ticketId, ct)
-            ?? throw new NotFoundException($"Ticket {ticketId} was not found.");
-
         var now = time.GetUtcNow().UtcDateTime;
-        var comment = new Comment { TicketId = ticketId, Author = currentUser.Name, Text = text, CreatedAt = now };
-        db.Comments.Add(comment);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         // A comment is activity on the ticket and, if it is the first, its response to the customer.
         // The version is deliberately not bumped: a comment must not make someone else's open edit form stale.
-        ticket.UpdatedAt = now;
-        ticket.FirstResponseAt ??= now;
+        // The ticket is updated directly rather than loaded and saved, because saving a loaded ticket checks
+        // its version, and an edit saved by someone else in between would then fail the comment with a 409.
+        var touched = await db.Tickets.Where(t => t.Id == ticketId).ExecuteUpdateAsync(s => s
+            .SetProperty(t => t.UpdatedAt, now)
+            .SetProperty(t => t.FirstResponseAt, t => t.FirstResponseAt ?? now), ct);
+        if (touched == 0)
+        {
+            throw new NotFoundException($"Ticket {ticketId} was not found.");
+        }
 
+        var comment = new Comment { TicketId = ticketId, Author = currentUser.Name, Text = text, CreatedAt = now };
+        db.Comments.Add(comment);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
         return new CommentResponse(comment.Id, ticketId, comment.Author, comment.Text, comment.CreatedAt);
     }
 

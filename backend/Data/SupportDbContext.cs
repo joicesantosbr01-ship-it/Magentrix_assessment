@@ -14,6 +14,13 @@ public class SupportDbContext(DbContextOptions<SupportDbContext> options) : DbCo
     public DbSet<TicketEvent> TicketEvents => Set<TicketEvent>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
+    /// <summary>Unicode-aware lower-casing inside a query; see <see cref="UnicodeLowerInterceptor"/>.</summary>
+    [DbFunction(UnicodeLowerInterceptor.Name, IsBuiltIn = true)]
+    public static string UnicodeLower(string value) => throw new NotSupportedException("Only usable in a database query.");
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.AddInterceptors(UnicodeLowerInterceptor.Instance);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Project>(project =>

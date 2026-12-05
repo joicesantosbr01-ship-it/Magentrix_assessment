@@ -151,4 +151,40 @@ public class StoryPointTests : ApiTestBase
         Assert.Equal(HttpStatusCode.Conflict, planned.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
+
+    [Fact]
+    public async Task Burndown_counts_days_in_the_viewers_time_zone()
+    {
+        var sprint = await Client.CreateSprintAsync();
+        var ticket = await TicketAsync(sprint.Id, storyPoints: 5);
+        (await Client.PostAsJsonAsync($"/api/sprints/{sprint.Id}/start", new { startDate = "2026-12-06", endDate = "2026-12-08" }, ApiFactory.Json))
+            .EnsureSuccessStatusCode();
+
+        // 5 Dec 17:00 UTC is already 6 Dec 01:00 in Singapore (UTC+8): the sprint's first day has begun there.
+        Factory.Clock.Advance(TimeSpan.FromHours(8));
+        await Client.PatchTicketAsync(ticket.Id, new { status = "Resolved", version = ticket.Version });
+
+        var utc = await BurndownAsync(sprint.Id);
+        var singapore = (await Client.GetFromJsonAsync<SprintBurndownResponse>(
+            $"/api/sprints/{sprint.Id}/burndown?tz=Asia/Singapore", ApiFactory.Json))!;
+
+        Assert.All(utc.Days, d => Assert.Null(d.RemainingPoints));
+        Assert.Equal([5, 0, null, null], singapore.Days.Select(d => d.RemainingPoints));
+    }
+
+    [Fact]
+    public async Task Burndown_with_an_unknown_time_zone_counts_days_in_utc()
+    {
+        var sprint = await Client.CreateSprintAsync();
+        await TicketAsync(sprint.Id, storyPoints: 5);
+        (await Client.PostAsJsonAsync($"/api/sprints/{sprint.Id}/start", new { }, ApiFactory.Json)).EnsureSuccessStatusCode();
+
+        // Browsers that cannot tell their zone report "Etc/Unknown"; the chart should still load.
+        var unknown = await Client.GetFromJsonAsync<SprintBurndownResponse>(
+            $"/api/sprints/{sprint.Id}/burndown?tz=Etc/Unknown", ApiFactory.Json);
+        var utc = await BurndownAsync(sprint.Id);
+
+        Assert.Equal(utc.Days, unknown!.Days);
+        Assert.Equal(5, unknown.Days[0].RemainingPoints);
+    }
 }

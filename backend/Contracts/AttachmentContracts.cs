@@ -33,7 +33,7 @@ public static class AttachmentRules
     public const string EmptyMessage = "The file is empty.";
     public const string TooLargeMessage = "The file is larger than 5 MB.";
     public const string TypeMessage = "This file type is not accepted. Use an image, PDF, text, CSV, JSON, Word, Excel or ZIP file.";
-    public const string NameMessage = "The file name is too long (up to 150 characters).";
+    public const string NameMessage = "The file name is too long (up to 150 characters) or has characters that are not allowed.";
 }
 
 public sealed record AttachmentResponse(

@@ -3,6 +3,7 @@ using SupportDashboard.Api.Contracts;
 using SupportDashboard.Api.Data;
 using SupportDashboard.Api.Domain;
 using SupportDashboard.Api.Errors;
+using SupportDashboard.Api.Infrastructure;
 
 namespace SupportDashboard.Api.Services;
 
@@ -15,9 +16,15 @@ public interface ITicketService
     Task DeleteAsync(int id, CancellationToken ct);
 }
 
-public sealed class TicketService(SupportDbContext db, IProjectService projects, ActivityRecorder activity, TimeProvider time)
+public sealed class TicketService(
+    SupportDbContext db, IProjectService projects, ActivityRecorder activity, ICurrentUser currentUser, TimeProvider time)
     : ITicketService
 {
+    private const string SprintRuleTitle = "Not possible for this sprint";
+
+    /// <summary>How soon after a status move putting the ticket back counts as taking the move back (the board's Undo).</summary>
+    public static readonly TimeSpan UndoWindow = TimeSpan.FromMinutes(2);
+
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     public async Task<PagedResult<TicketResponse>> ListAsync(TicketListQuery query, CancellationToken ct)
@@ -104,6 +111,8 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
 
         var now = Now;
         var eventsBefore = ticket.Events.Count;
+        var statusBefore = ticket.Status;
+        var tookBackAMove = false;
 
         if (request.Title is not null)
         {
@@ -149,12 +158,26 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
 
         if (request.Status is { } status && status != ticket.Status)
         {
-            activity.RecordChange(ticket, TicketFields.Status, ticket.Status.ToString(), status.ToString(), now);
-
-            // Moving a ticket out of Open is a response to the customer.
-            if (ticket.Status == TicketStatus.Open && ticket.FirstResponseAt is null)
+            if (await MoveTakenBackAsync(ticket, status, now, ct) is { } move)
             {
-                ticket.FirstResponseAt = now;
+                // Putting a ticket straight back (Undo after a drag) cancels the move: it leaves no history, and a first
+                // response that only this move recorded is withdrawn, so a misdrag never counts as answering the customer.
+                db.TicketEvents.Remove(move);
+                if (ticket.FirstResponseAt == move.CreatedAt)
+                {
+                    ticket.FirstResponseAt = null;
+                }
+                tookBackAMove = true;
+            }
+            else
+            {
+                activity.RecordChange(ticket, TicketFields.Status, ticket.Status.ToString(), status.ToString(), now);
+
+                // Moving a ticket out of Open is a response to the customer.
+                if (ticket.Status == TicketStatus.Open && ticket.FirstResponseAt is null)
+                {
+                    ticket.FirstResponseAt = now;
+                }
             }
             ticket.Status = status;
         }
@@ -182,18 +205,9 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
             ticket.StoryPoints = points;
         }
 
-        if (request.SprintId is { } requested && (requested == 0 ? null : (int?)requested) != ticket.SprintId)
-        {
-            var target = requested == 0 ? null : await SprintForAsync(ticket.ProjectId, requested, ct);
-            var current = ticket.SprintId is { } currentId
-                ? await db.Sprints.AsNoTracking().Where(s => s.Id == currentId).Select(s => s.Name).SingleAsync(ct)
-                : SprintService.Backlog;
+        await ApplySprintAsync(ticket, request.SprintId, statusChanged: ticket.Status != statusBefore, now, ct);
 
-            activity.RecordSprintChange(ticket, current, target?.Name ?? SprintService.Backlog, now);
-            ticket.SprintId = target?.Id;
-        }
-
-        if (ticket.Events.Count > eventsBefore)
+        if (ticket.Events.Count > eventsBefore || tookBackAMove)
         {
             ticket.UpdatedAt = now;
             ticket.Version++;
@@ -213,6 +227,71 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
         }
     }
 
+    /// <summary>
+    /// Moves the ticket to the requested sprint (0 = backlog). A completed sprint keeps its done tickets: they cannot be
+    /// moved out. A ticket reopened there is unfinished work again, and unfinished work never stays in a completed
+    /// sprint (completing one moves it out too), so it goes to the backlog unless the request names another sprint.
+    /// </summary>
+    private async Task ApplySprintAsync(Ticket ticket, int? requested, bool statusChanged, DateTime now, CancellationToken ct)
+    {
+        if (requested is null && !statusChanged)
+        {
+            return;
+        }
+
+        var current = ticket.SprintId is { } currentId
+            ? await db.Sprints.AsNoTracking().Where(s => s.Id == currentId).Select(s => new { s.Name, s.State }).SingleAsync(ct)
+            : null;
+        var inCompletedSprint = current?.State == SprintState.Completed;
+
+        int? targetId = requested is { } r ? (r == 0 ? null : r) : ticket.SprintId;
+        if (inCompletedSprint && ResponseTargets.IsActive(ticket.Status) && targetId == ticket.SprintId)
+        {
+            targetId = null;
+        }
+
+        if (targetId == ticket.SprintId)
+        {
+            return;
+        }
+
+        if (inCompletedSprint && !ResponseTargets.IsActive(ticket.Status))
+        {
+            throw new ConflictException($"{current!.Name} is completed, so its done tickets stay in it.", SprintRuleTitle);
+        }
+
+        var target = targetId is { } id ? await SprintForAsync(ticket.ProjectId, id, ct) : null;
+        activity.RecordSprintChange(ticket, current?.Name ?? SprintService.Backlog, target?.Name ?? SprintService.Backlog, now);
+        ticket.SprintId = target?.Id;
+    }
+
+    /// <summary>
+    /// The status move that putting the ticket back to <paramref name="status"/> takes back: the ticket's latest change,
+    /// when it moved the ticket from that status to its current one, was made by the same person within
+    /// <see cref="UndoWindow"/>, and nothing else (not even a comment) has happened since. Null otherwise.
+    /// </summary>
+    private async Task<TicketEvent?> MoveTakenBackAsync(Ticket ticket, TicketStatus status, DateTime now, CancellationToken ct)
+    {
+        var last = await db.TicketEvents
+            .Where(e => e.TicketId == ticket.Id)
+            .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var takesItBack = last is not null &&
+            last.Field == TicketFields.Status &&
+            last.FromValue == status.ToString() &&
+            last.ToValue == ticket.Status.ToString() &&
+            last.Actor == currentUser.Name &&
+            now - last.CreatedAt <= UndoWindow;
+        if (!takesItBack)
+        {
+            return null;
+        }
+
+        var commentedSince = await db.Comments.AnyAsync(c => c.TicketId == ticket.Id && c.CreatedAt >= last!.CreatedAt, ct);
+        return commentedSince ? null : last;
+    }
+
     /// <summary>A ticket can only go into a planned or active sprint of its own project.</summary>
     private async Task<Sprint> SprintForAsync(int projectId, int sprintId, CancellationToken ct)
     {
@@ -225,7 +304,7 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
         if (sprint.State == SprintState.Completed)
         {
             throw new ConflictException(
-                $"{sprint.Name} is completed, so tickets can no longer be added to it.", "Not possible for this sprint");
+                $"{sprint.Name} is completed, so tickets can no longer be added to it.", SprintRuleTitle);
         }
 
         return sprint;
@@ -271,15 +350,13 @@ public sealed class TicketService(SupportDbContext db, IProjectService projects,
         public static List<string> Labels(IEnumerable<string>? values)
         {
             var labels = (values ?? [])
-                .Select(v => string.Join('-', (v ?? string.Empty).Trim().ToLowerInvariant()
-                    .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+                .Select(v => TicketRules.NormalizeLabel(v ?? string.Empty))
                 .Where(v => v.Length > 0)
                 .Distinct()
                 .Order(StringComparer.Ordinal)
                 .ToList();
 
-            var valid = labels.Count <= TicketRules.LabelsMax && labels.All(l =>
-                l.Length <= TicketRules.LabelMax && char.IsLetterOrDigit(l[0]) && l.All(c => char.IsLetterOrDigit(c) || c == '-'));
+            var valid = labels.Count <= TicketRules.LabelsMax && labels.All(TicketRules.IsValidLabel);
             return valid ? labels : throw new RequestValidationException("labels", TicketRules.LabelsMessage);
         }
 

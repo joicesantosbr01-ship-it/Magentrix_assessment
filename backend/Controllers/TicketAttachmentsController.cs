@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SupportDashboard.Api.Contracts;
+using SupportDashboard.Api.Errors;
 using SupportDashboard.Api.Services;
 
 namespace SupportDashboard.Api.Controllers;
@@ -24,6 +25,7 @@ public sealed class TicketAttachmentsController(IAttachmentService attachments) 
     [Consumes("multipart/form-data")]
     [Produces("application/json")]
     [RequestSizeLimit(AttachmentRules.MaxBytes + 1024 * 1024)]
+    [UploadForm]
     [ProducesResponseType<AttachmentResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

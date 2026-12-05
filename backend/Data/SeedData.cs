@@ -65,7 +65,7 @@ public static class SeedData
         ("Invoice sent to an old email address", "Invoices still go to a colleague who left. We changed the billing contact two months ago."),
         ("Card declined at checkout when renewing", "Renewal fails with 'card declined' although the same card works everywhere else."),
         ("Cannot downgrade to the monthly plan", "The Change plan page only offers upgrades. We want to move from annual to monthly."),
-        ("Charged for seats we removed", "We removed four users in November but the December bill still counts them."),
+        ("Charged for seats we removed", "We removed four users last month but this month's bill still counts them."),
 
         // Accounts
         ("Login link expires too quickly", "The magic link in the email is already expired when I click it a minute later."),
@@ -132,7 +132,7 @@ public static class SeedData
             activeGoal: "Clear the refund and invoice queue before month end",
             plannedGoal: "Self-service billing changes");
         PlanSprints(technical, tickets, now, running: true,
-            activeGoal: "Stabilise webhooks and exports after the December release",
+            activeGoal: "Stabilise webhooks and exports after the last release",
             plannedGoal: "Performance of the afternoon peak");
         // Accounts has only a planned sprint, so the "no active sprint" board and the Start flow are visible on first run.
         PlanSprints(accounts, tickets, now, running: false,
@@ -232,20 +232,64 @@ public static class SeedData
 
         if (running)
         {
-            // The oldest finished work went out in the previous sprint.
-            Add(SprintState.Completed, "Catch up on the autumn backlog", today.AddDays(-24), today.AddDays(-10),
-                done.Take(done.Count / 2), completedAt: now.AddDays(-10));
+            // The oldest finished work went out in the previous sprint. Their history is moved back into that sprint:
+            // each is finished (first Resolved or Closed) one by one after its first day, so the burndown starts at the
+            // total in any time zone, and has no activity after it was completed, so the burndown reaches zero.
+            var completedStart = today.AddDays(-24).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var completedAt = now.AddDays(-10);
+            var firstDay = completedStart.AddDays(1);
+            var finished = done.Take(done.Count / 2).OrderBy(FirstDone).ToList();
+            for (var i = 0; i < finished.Count; i++)
+            {
+                var ticket = finished[i];
+                var finishedBy = firstDay + (completedAt - firstDay) * (i + 1) / (finished.Count + 1);
+                // Later work after the first Resolved (closing, a follow-up) keeps its gap but must end by completion.
+                var shift = Math.Max(Math.Max(0, (FirstDone(ticket) - finishedBy).Ticks), (ticket.UpdatedAt - completedAt).Ticks);
+                if (shift > 0)
+                {
+                    ShiftBack(ticket, TimeSpan.FromTicks(shift));
+                }
+            }
+            Add(SprintState.Completed, "Catch up on the older backlog", today.AddDays(-24), today.AddDays(-10),
+                finished, completedAt: completedAt);
 
-            // The running sprint holds the recent finished work and most of what is in flight.
+            // The running sprint holds recent work finished since it started and most of what is in flight.
+            var activeStart = today.AddDays(-9);
+            var activeStartUtc = activeStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
             var inFlight = open.Take(Math.Max(3, open.Count / 2)).ToList();
-            Add(SprintState.Active, activeGoal, today.AddDays(-9), today.AddDays(5),
-                done.Skip(done.Count / 2).Take(6).Concat(inFlight));
+            var finishedRecently = done.Skip(done.Count / 2)
+                .Where(t => t.Events.Where(e => e.Field == TicketFields.Status).All(e => e.CreatedAt >= activeStartUtc))
+                .Take(6);
+            Add(SprintState.Active, activeGoal, activeStart, today.AddDays(5), finishedRecently.Concat(inFlight));
 
             Add(SprintState.Planned, plannedGoal, null, null, open.Skip(inFlight.Count).Take(2));
         }
         else
         {
             Add(SprintState.Planned, plannedGoal, null, null, open.Take(4));
+        }
+    }
+
+    /// <summary>When a finished ticket was first moved to Resolved or Closed.</summary>
+    private static DateTime FirstDone(Ticket ticket) => ticket.Events
+        .Where(e => e.Field == TicketFields.Status && e.ToValue is nameof(TicketStatus.Resolved) or nameof(TicketStatus.Closed))
+        .Min(e => e.CreatedAt);
+
+    /// <summary>Moves a ticket's whole history earlier, keeping every gap (and so its response state) as it was.</summary>
+    private static void ShiftBack(Ticket ticket, TimeSpan by)
+    {
+        ticket.CreatedAt -= by;
+        ticket.UpdatedAt -= by;
+        ticket.ResponseDueAt -= by;
+        ticket.FirstResponseAt -= by;
+        foreach (var e in ticket.Events)
+        {
+            e.CreatedAt -= by;
+        }
+
+        foreach (var c in ticket.Comments)
+        {
+            c.CreatedAt -= by;
         }
     }
 
@@ -265,7 +309,7 @@ public static class SeedData
         yield return b.Finish(sso);
 
         var webhook = b.New("Webhook retries flooding our endpoint",
-            "Since the 3 Dec release, our order.updated webhook is delivered dozens of times per event.\nThis is filling our queue and creating duplicate shipments. Please advise urgently.",
+            "Since last week's release, our order.updated webhook is delivered dozens of times per event.\nThis is filling our queue and creating duplicate shipments. Please advise urgently.",
             Customers[2], TicketPriority.High, hoursAgo: 30);
         b.Assign(webhook, Alex, Alex, hoursAgo: 29.5);
         b.Move(webhook, TicketStatus.InProgress, Alex, hoursAgo: 29);
@@ -354,7 +398,9 @@ public static class SeedData
             var target = ResponseTargets.TargetFor(priority).TotalHours;
             var replied = Math.Max(1, created - rng.NextDouble() * target * 1.5);
 
-            b.Assign(ticket, agent, Alex, hoursAgo: Math.Min(created - 0.2, replied + 0.1));
+            // Assigned shortly before the reply, but never before the ticket existed nor after the reply.
+            var assigned = Math.Min(created - 0.2, replied + 0.1);
+            b.Assign(ticket, agent, Alex, hoursAgo: assigned > replied ? assigned : (created + replied) / 2);
             b.Comment(ticket, agent, FirstReplies[rng.Next(FirstReplies.Length)], hoursAgo: replied);
 
             if (roll < 0.08)

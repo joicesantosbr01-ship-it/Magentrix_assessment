@@ -72,6 +72,12 @@ public class TypeAndLabelTests : ApiTestBase
     [InlineData("has_underscore")]
     [InlineData("-leading-hyphen")]
     [InlineData("this-label-is-far-too-long-to-be-useful")]
+    // Labels are ASCII only, the same rule as normalizeLabel in the frontend (label-charset-parity).
+    [InlineData("x²")]
+    [InlineData("vⅢ")]
+    [InlineData("𝐀b")]
+    [InlineData("İstanbul")]
+    [InlineData("café")]
     public async Task Invalid_label_returns_400_naming_labels(string label)
     {
         var ticket = await TicketAsync();
@@ -80,7 +86,7 @@ public class TypeAndLabelTests : ApiTestBase
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await ReadAsync<ValidationProblemDetails>(response);
-        Assert.Contains("labels", problem!.Errors.Keys);
+        Assert.Equal(TicketRules.LabelsMessage, Assert.Single(problem!.Errors["labels"]));
     }
 
     [Fact]

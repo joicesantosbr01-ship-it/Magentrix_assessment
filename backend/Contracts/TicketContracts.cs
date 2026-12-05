@@ -55,8 +55,28 @@ public static class TicketRules
     public const string DescriptionMessage = "Description is required (up to 5000 characters).";
     public const string CustomerNameMessage = "Customer name is required (up to 100 characters).";
     public const string EmailMessage = "Enter a valid email address.";
-    public const string LabelsMessage = "A ticket can have up to 5 labels of up to 24 letters, digits or hyphens each.";
+    public const string LabelsMessage = "A ticket can have up to 5 labels of up to 24 letters, digits or hyphens each (a-z, 0-9, -).";
     public const string StoryPointsMessage = "Story points must be a whole number from 1 to 100.";
+    public const string StoryPointsUpdateMessage = "Story points must be a whole number from 1 to 100, or 0 to remove the estimate.";
+    public const string CreateSprintMessage = "Choose a sprint of this project, or leave it out for the backlog.";
+    public const string UpdateSprintMessage = "Choose a sprint of this project, or 0 for the backlog.";
+
+    /// <summary>
+    /// One label as it is stored: lower case, with a hyphen for each run of whitespace, so "Mobile App"
+    /// and "mobile-app" are the same label.
+    /// </summary>
+    public static string NormalizeLabel(string value) =>
+        string.Join('-', value.Trim().ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// Whether a normalized label can be stored: 1-24 ASCII lower-case letters, digits or hyphens, starting
+    /// with a letter or digit. Kept to ASCII so the frontend (normalizeLabel in utils/validation.ts) applies
+    /// exactly the same rule and a stored label can always be typed back into the filter.
+    /// </summary>
+    public static bool IsValidLabel(string label) =>
+        label.Length is > 0 and <= LabelMax
+        && (char.IsAsciiLetterLower(label[0]) || char.IsAsciiDigit(label[0]))
+        && label.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 }
 
 public sealed class CreateTicketRequest
@@ -66,23 +86,20 @@ public sealed class CreateTicketRequest
     public string? ProjectKey { get; init; }
 
     /// <summary>Optional planned or active sprint of that project; omitted means the backlog.</summary>
+    [Range(1, int.MaxValue, ErrorMessage = TicketRules.CreateSprintMessage)]
     public int? SprintId { get; init; }
 
-    [Required(ErrorMessage = TicketRules.TitleMessage)]
-    [StringLength(TicketRules.TitleMax, MinimumLength = TicketRules.TitleMin, ErrorMessage = TicketRules.TitleMessage)]
+    // Lengths are checked after trimming, as the value is stored (see TrimmedTextAttribute).
+    [TrimmedText(TicketRules.TitleMin, TicketRules.TitleMax, Required = true, ErrorMessage = TicketRules.TitleMessage)]
     public string? Title { get; init; }
 
-    [Required(ErrorMessage = TicketRules.DescriptionMessage)]
-    [StringLength(TicketRules.DescriptionMax, ErrorMessage = TicketRules.DescriptionMessage)]
+    [TrimmedText(1, TicketRules.DescriptionMax, Required = true, ErrorMessage = TicketRules.DescriptionMessage)]
     public string? Description { get; init; }
 
-    [Required(ErrorMessage = TicketRules.CustomerNameMessage)]
-    [StringLength(TicketRules.CustomerNameMax, ErrorMessage = TicketRules.CustomerNameMessage)]
+    [TrimmedText(1, TicketRules.CustomerNameMax, Required = true, ErrorMessage = TicketRules.CustomerNameMessage)]
     public string? CustomerName { get; init; }
 
-    [Required(ErrorMessage = TicketRules.EmailMessage)]
-    [StringLength(TicketRules.EmailMax, ErrorMessage = TicketRules.EmailMessage)]
-    [RegularExpression(TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
+    [TrimmedText(1, TicketRules.EmailMax, Required = true, Pattern = TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
     public string? CustomerEmail { get; init; }
 
     [Required(ErrorMessage = "Priority is required.")]
@@ -113,10 +130,10 @@ public sealed class CreateTicketRequest
 /// </summary>
 public sealed class UpdateTicketRequest
 {
-    [StringLength(TicketRules.TitleMax, MinimumLength = TicketRules.TitleMin, ErrorMessage = TicketRules.TitleMessage)]
+    [TrimmedText(TicketRules.TitleMin, TicketRules.TitleMax, ErrorMessage = TicketRules.TitleMessage)]
     public string? Title { get; init; }
 
-    [StringLength(TicketRules.DescriptionMax, ErrorMessage = TicketRules.DescriptionMessage)]
+    [TrimmedText(1, TicketRules.DescriptionMax, ErrorMessage = TicketRules.DescriptionMessage)]
     public string? Description { get; init; }
 
     [EnumDataType(typeof(TicketStatus))]
@@ -128,19 +145,19 @@ public sealed class UpdateTicketRequest
     [StringLength(TicketRules.AssigneeMax)]
     public string? Assignee { get; init; }
 
-    [StringLength(TicketRules.CustomerNameMax, ErrorMessage = TicketRules.CustomerNameMessage)]
+    [TrimmedText(1, TicketRules.CustomerNameMax, ErrorMessage = TicketRules.CustomerNameMessage)]
     public string? CustomerName { get; init; }
 
-    [StringLength(TicketRules.EmailMax, ErrorMessage = TicketRules.EmailMessage)]
-    [RegularExpression(TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
+    /// <summary>Can be changed but not cleared: an empty value is rejected like on create.</summary>
+    [TrimmedText(1, TicketRules.EmailMax, Pattern = TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
     public string? CustomerEmail { get; init; }
 
     /// <summary>A planned or active sprint of the ticket's project, or 0 for the backlog.</summary>
-    [Range(0, int.MaxValue)]
+    [Range(0, int.MaxValue, ErrorMessage = TicketRules.UpdateSprintMessage)]
     public int? SprintId { get; init; }
 
     /// <summary>The estimate, 1 to 100, or 0 to remove it.</summary>
-    [Range(0, TicketRules.StoryPointsMax, ErrorMessage = TicketRules.StoryPointsMessage)]
+    [Range(0, TicketRules.StoryPointsMax, ErrorMessage = TicketRules.StoryPointsUpdateMessage)]
     public int? StoryPoints { get; init; }
 
     [EnumDataType(typeof(TicketType))]

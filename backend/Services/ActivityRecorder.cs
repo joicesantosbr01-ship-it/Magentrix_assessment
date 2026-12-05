@@ -33,6 +33,17 @@ public sealed class ActivityRecorder(ICurrentUser currentUser)
     }
 
     /// <summary>
+    /// A change event for a ticket that is not loaded, for changes saved without going through the ticket
+    /// (and so without its version check), such as adding or removing a file.
+    /// </summary>
+    public TicketEvent ChangeEvent(int ticketId, string field, string? from, string? to, DateTime at)
+    {
+        var ev = NewEvent(field, Truncate(from), Truncate(to), at);
+        ev.TicketId = ticketId;
+        return ev;
+    }
+
+    /// <summary>
     /// Records a move between sprints (or the backlog) by name. Always recorded: two sprints may share a name,
     /// so the caller decides whether the sprint really changed.
     /// </summary>

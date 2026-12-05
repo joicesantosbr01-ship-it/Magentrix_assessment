@@ -86,7 +86,7 @@ public sealed class TicketListQuery
     public SortDirection? SortDir { get; init; }
 
     [FromQuery(Name = "page")]
-    [Range(1, 100_000, ErrorMessage = "Page must be 1 or more.")]
+    [Range(1, 100_000, ErrorMessage = "Page must be between 1 and 100000.")]
     public int Page { get; init; } = 1;
 
     [FromQuery(Name = "pageSize")]

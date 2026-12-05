@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SupportDashboard.Api.Data;
@@ -10,7 +11,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 const string DevCorsPolicy = "DevCors";
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options =>
+    {
+        // Field errors are keyed by the JSON name ("customerEmail"), like the errors the services raise.
+        options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider());
+        options.ModelBinderProviders.Insert(0, new StrictEnumModelBinderProvider());
+        options.Filters.Add(new ProblemJsonContentTypeFilter());
+    })
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = ValidationErrors.Response)
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));

@@ -71,9 +71,9 @@ public class ProjectTests : ApiTestBase
         await Client.PatchTicketAsync(open.Id, new { sprintId = sprint.Id, version = 1 });
         await Client.PostAsJsonAsync($"/api/sprints/{sprint.Id}/start", new { }, ApiFactory.Json);
 
-        var projects = await Client.GetFromJsonAsync<List<ProjectResponse>>("/api/projects", ApiFactory.Json);
+        var projects = (await Client.GetFromJsonAsync<List<ProjectResponse>>("/api/projects", ApiFactory.Json))!;
 
-        Assert.Equal(["Accounts", "Support"], projects!.Select(p => p.Name));
+        Assert.Equal(["Accounts", "Support"], projects.Select(p => p.Name));
         Assert.Equal(0, projects[0].ActiveTickets);
         Assert.Null(projects[0].ActiveSprintName);
         Assert.Equal(1, projects[1].ActiveTickets);

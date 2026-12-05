@@ -22,7 +22,10 @@ public interface IProjectService
 public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IProjectService
 {
     public async Task<IReadOnlyList<ProjectResponse>> ListAsync(CancellationToken ct) =>
-        await ToResponse(db.Projects.AsNoTracking().OrderBy(p => p.Name)).ToListAsync(ct);
+        // NOCASE so "acme" sorts with "Acme", as the client sorts a project it has just created.
+        await ToResponse(db.Projects.AsNoTracking()
+                .OrderBy(p => EF.Functions.Collate(p.Name, "NOCASE")).ThenBy(p => p.Key))
+            .ToListAsync(ct);
 
     public async Task<ProjectResponse> GetAsync(string key, CancellationToken ct)
     {
@@ -55,20 +58,31 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
             throw new RequestValidationException("name", ProjectRules.NameMessage);
         }
 
-        var key = NormalizeKey(request.Key);
-        if (key.Length is < ProjectRules.KeyMin or > ProjectRules.KeyMax || !key.All(c => c is >= 'A' and <= 'Z'))
+        // Checked before upper-casing: ToUpperInvariant turns some non-ASCII letters (e.g. the dotless "ı") into A–Z.
+        var rawKey = request.Key?.Trim() ?? string.Empty;
+        if (rawKey.Length is < ProjectRules.KeyMin or > ProjectRules.KeyMax || !rawKey.All(char.IsAsciiLetter))
         {
             throw new RequestValidationException("key", ProjectRules.KeyMessage);
         }
 
+        var key = NormalizeKey(rawKey);
+
         if (await db.Projects.AnyAsync(p => p.Key == key, ct))
         {
-            throw new ConflictException($"The key {key} is already in use by another project.", "Key already in use");
+            throw KeyInUse(key);
         }
 
         var project = new Project { Key = key, Name = name, CreatedAt = time.GetUtcNow().UtcDateTime };
         db.Projects.Add(project);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Another request created the same key after the check above; the unique index refused this one.
+            throw KeyInUse(key);
+        }
 
         return new ProjectResponse(project.Id, project.Key, project.Name, 0, null, project.CreatedAt);
     }
@@ -84,6 +98,9 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
         return await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Key == normalized, ct)
             ?? throw new RequestValidationException(field, $"Project '{key!.Trim()}' does not exist.");
     }
+
+    private static ConflictException KeyInUse(string key) =>
+        new($"The key {key} is already in use by another project.", "Key already in use");
 
     /// <summary>Keys are stored in capitals, so lookups from URLs work in any letter case.</summary>
     private static string NormalizeKey(string? key) => key?.Trim().ToUpperInvariant() ?? string.Empty;

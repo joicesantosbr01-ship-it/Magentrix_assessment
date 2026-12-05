@@ -38,6 +38,12 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
                 Status = StatusCodes.Status400BadRequest,
                 Title = "One or more validation errors occurred.",
             },
+            // E.g. a body over the server's size limit (413), which is the client's doing, not a server fault.
+            BadHttpRequestException e => new ProblemDetails
+            {
+                Status = e.StatusCode,
+                Title = e.StatusCode == StatusCodes.Status413PayloadTooLarge ? "Request too large" : "Bad request",
+            },
             _ => null,
         };
 

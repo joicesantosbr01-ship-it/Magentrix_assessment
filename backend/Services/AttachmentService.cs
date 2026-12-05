@@ -52,7 +52,9 @@ public sealed class AttachmentService(SupportDbContext db, ActivityRecorder acti
             throw new RequestValidationException("file", AttachmentRules.TypeMessage);
         }
 
-        if (fileName.Length > AttachmentRules.FileNameMax || fileName.Any(char.IsControl))
+        // Bidirectional controls such as the right-to-left override can make a name show a fake extension.
+        // Other format characters stay allowed: Persian needs the zero-width non-joiner, emoji the joiner.
+        if (fileName.Length > AttachmentRules.FileNameMax || fileName.Any(c => char.IsControl(c) || IsBidiControl(c)))
         {
             throw new RequestValidationException("file", AttachmentRules.NameMessage);
         }
@@ -67,17 +69,26 @@ public sealed class AttachmentService(SupportDbContext db, ActivityRecorder acti
             throw new RequestValidationException("file", AttachmentRules.TooLargeMessage);
         }
 
-        var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == ticketId, ct) ?? throw TicketNotFound(ticketId);
+        using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, ct);
+
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // Touching the ticket first takes SQLite's write lock, so the count below cannot be overtaken by a
+        // simultaneous upload. It is a direct update, not a saved entity, so a concurrent edit of the ticket
+        // (which bumps its version) does not turn the upload into a 409.
+        if (await TouchTicketAsync(ticketId, now, ct) == 0)
+        {
+            throw TicketNotFound(ticketId);
+        }
+
         if (await db.Attachments.CountAsync(a => a.TicketId == ticketId, ct) >= AttachmentRules.MaxPerTicket)
         {
             throw new ConflictException(
                 $"A ticket can have up to {AttachmentRules.MaxPerTicket} files. Remove one before adding another.", "Too many files");
         }
 
-        using var buffer = new MemoryStream((int)file.Length);
-        await file.CopyToAsync(buffer, ct);
-
-        var now = time.GetUtcNow().UtcDateTime;
         var attachment = new Attachment
         {
             TicketId = ticketId,
@@ -89,10 +100,10 @@ public sealed class AttachmentService(SupportDbContext db, ActivityRecorder acti
             CreatedAt = now,
         };
         db.Attachments.Add(attachment);
-        activity.RecordChange(ticket, TicketFields.Attachment, null, fileName, now);
-        ticket.UpdatedAt = now;
+        db.TicketEvents.Add(activity.ChangeEvent(ticketId, TicketFields.Attachment, null, fileName, now));
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return ToResponse(attachment);
     }
 
@@ -105,6 +116,9 @@ public sealed class AttachmentService(SupportDbContext db, ActivityRecorder acti
 
     public async Task DeleteAsync(int ticketId, int attachmentId, CancellationToken ct)
     {
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
         // The content is not needed to delete the row, so it is not loaded.
         var found = await db.Attachments.AsNoTracking()
             .Where(a => a.Id == attachmentId && a.TicketId == ticketId)
@@ -112,16 +126,16 @@ public sealed class AttachmentService(SupportDbContext db, ActivityRecorder acti
             .SingleOrDefaultAsync(ct)
             ?? throw AttachmentNotFound(attachmentId);
 
-        var ticket = await db.Tickets.SingleAsync(t => t.Id == ticketId, ct);
-        var now = time.GetUtcNow().UtcDateTime;
-        activity.RecordChange(ticket, TicketFields.Attachment, found.FileName, null, now);
-        ticket.UpdatedAt = now;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Attachments.Where(a => a.Id == attachmentId).ExecuteDeleteAsync(ct);
+        await TouchTicketAsync(ticketId, now, ct);
+        db.TicketEvents.Add(activity.ChangeEvent(ticketId, TicketFields.Attachment, found.FileName, null, now));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    /// <summary>Moves "last updated" without the version check; returns 0 when the ticket does not exist.</summary>
+    private Task<int> TouchTicketAsync(int ticketId, DateTime now, CancellationToken ct) =>
+        db.Tickets.Where(t => t.Id == ticketId).ExecuteUpdateAsync(s => s.SetProperty(t => t.UpdatedAt, now), ct);
 
     private static IQueryable<AttachmentResponse> Project(IQueryable<Attachment> attachments) =>
         attachments.Select(a => new AttachmentResponse(
@@ -129,6 +143,10 @@ public sealed class AttachmentService(SupportDbContext db, ActivityRecorder acti
 
     private static AttachmentResponse ToResponse(Attachment a) =>
         new(a.Id, a.TicketId, a.FileName, a.ContentType, a.Size, a.ContentType.StartsWith("image/"), a.UploadedBy, a.CreatedAt);
+
+    /// <summary>ALM, LRM, RLM, the embeddings and overrides (U+202A-202E) and the isolates (U+2066-2069).</summary>
+    private static bool IsBidiControl(char c) =>
+        c is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
     private static NotFoundException TicketNotFound(int id) => new($"Ticket {id} was not found.");
     private static NotFoundException AttachmentNotFound(int id) => new($"File {id} was not found on this ticket.");

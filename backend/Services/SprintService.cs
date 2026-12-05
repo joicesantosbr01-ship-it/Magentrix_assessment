@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SupportDashboard.Api.Contracts;
 using SupportDashboard.Api.Data;
@@ -14,7 +15,7 @@ public interface ISprintService
     Task<SprintResponse> StartAsync(int id, StartSprintRequest request, CancellationToken ct);
     Task<CompleteSprintResponse> CompleteAsync(int id, CompleteSprintRequest request, CancellationToken ct);
     Task DeleteAsync(int id, CancellationToken ct);
-    Task<SprintBurndownResponse> BurndownAsync(int id, CancellationToken ct);
+    Task<SprintBurndownResponse> BurndownAsync(int id, string? timeZone, CancellationToken ct);
 }
 
 /// <summary>
@@ -49,7 +50,7 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
         var name = request.Name?.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            name = $"Sprint {await db.Sprints.CountAsync(s => s.ProjectId == project.Id, ct) + 1}";
+            name = await DefaultNameAsync(project.Id, ct);
         }
 
         var sprint = new Sprint
@@ -62,7 +63,7 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
             State = SprintState.Planned,
             CreatedAt = Now,
         };
-        EnsureDatesInOrder(sprint.StartDate, sprint.EndDate);
+        EnsureValidDates(sprint.StartDate, sprint.EndDate);
 
         db.Sprints.Add(sprint);
         await db.SaveChangesAsync(ct);
@@ -87,9 +88,13 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
             sprint.Goal = ValidGoal(request.Goal);
         }
 
-        sprint.StartDate = request.StartDate ?? sprint.StartDate;
-        sprint.EndDate = request.EndDate ?? sprint.EndDate;
-        EnsureDatesInOrder(sprint.StartDate, sprint.EndDate);
+        sprint.StartDate = request.StartDate ?? (request.ClearStartDate ? null : sprint.StartDate);
+        sprint.EndDate = request.EndDate ?? (request.ClearEndDate ? null : sprint.EndDate);
+        if (sprint.State == SprintState.Active && (sprint.StartDate is null || sprint.EndDate is null))
+        {
+            throw new RequestValidationException(sprint.StartDate is null ? "startDate" : "endDate", SprintRules.ActiveDatesMessage);
+        }
+        EnsureValidDates(sprint.StartDate, sprint.EndDate);
 
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
@@ -119,8 +124,10 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
 
         var today = DateOnly.FromDateTime(Now);
         sprint.StartDate = request.StartDate ?? sprint.StartDate ?? today;
+        // Checked before the default end is worked out from it, so an absurd start is a 400 rather than an overflow.
+        EnsureValidDates(sprint.StartDate, null);
         sprint.EndDate = request.EndDate ?? sprint.EndDate ?? sprint.StartDate.Value.AddDays(SprintRules.DefaultLengthDays);
-        EnsureDatesInOrder(sprint.StartDate, sprint.EndDate);
+        EnsureValidDates(sprint.StartDate, sprint.EndDate);
         sprint.State = SprintState.Active;
 
         try
@@ -193,8 +200,9 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<SprintBurndownResponse> BurndownAsync(int id, CancellationToken ct)
+    public async Task<SprintBurndownResponse> BurndownAsync(int id, string? timeZone, CancellationToken ct)
     {
+        var zone = ResolveTimeZone(timeZone);
         var sprint = await db.Sprints.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct)
             ?? throw new NotFoundException($"Sprint {id} was not found.");
         if (sprint.State == SprintState.Planned || sprint.StartDate is not { } start || sprint.EndDate is not { } end)
@@ -215,23 +223,33 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
             .ToListAsync(ct);
 
         var now = Now;
-        var sprintStart = start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        // A sprint that runs past its end date keeps burning down on its last day: until now while it is active,
+        // or until it was completed.
+        var until = sprint.State == SprintState.Completed && sprint.CompletedAt is { } completedAt ? completedAt : now;
         var length = end.DayNumber - start.DayNumber + 1;
         var days = new List<BurndownDay>(length + 1);
 
+        // Sprint dates are calendar days of the viewer: a day starts at midnight in their time zone, not in UTC.
+        DateTime MidnightUtc(int offset) => LocalMidnightToUtc(start.AddDays(offset), zone);
+
         for (var day = 0; day <= length; day++)
         {
-            var boundary = sprintStart.AddDays(day);
+            var boundary = MidnightUtc(day);
             var date = start.AddDays(Math.Max(0, day - 1));
 
             // A day that has not begun has no value yet; the running day shows where things stand now.
-            if (day > 0 && boundary.AddDays(-1) > now || day == 0 && boundary > now)
+            if (day > 0 && MidnightUtc(day - 1) > now || day == 0 && boundary > now)
             {
                 days.Add(new BurndownDay(day, date, null, null));
                 continue;
             }
 
             var at = boundary < now ? boundary : now;
+            if (day == length && until > at)
+            {
+                at = until;
+            }
+
             var open = tickets.Where(t =>
             {
                 // The ticket's status at that moment: its last move up to then, or Open before any move.
@@ -244,6 +262,39 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
         return new SprintBurndownResponse(
             sprint.Id, sprint.Name, start, end,
             tickets.Count, tickets.Sum(t => t.StoryPoints ?? 0), tickets.Count(t => t.StoryPoints is null), days);
+    }
+
+    /// <summary>
+    /// An IANA (or Windows) time zone id; none means UTC. So does an id this server does not know (a browser that
+    /// cannot tell its zone reports "Etc/Unknown"): a chart a few hours off beats no chart at all.
+    /// </summary>
+    private static TimeZoneInfo ResolveTimeZone(string? timeZone)
+    {
+        if (string.IsNullOrWhiteSpace(timeZone))
+        {
+            return TimeZoneInfo.Utc;
+        }
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZone.Trim());
+        }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+
+    private static DateTime LocalMidnightToUtc(DateOnly date, TimeZoneInfo zone)
+    {
+        var local = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        // Where a daylight-saving change skips midnight, the day starts at the first valid moment after it.
+        while (zone.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(30);
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(local, zone);
     }
 
     /// <summary>A bulk move is still a change to each ticket: it is recorded and bumps the version like any other.</summary>
@@ -303,11 +354,57 @@ public sealed class SprintService(SupportDbContext db, ActivityRecorder activity
             : throw new RequestValidationException("goal", SprintRules.GoalMessage);
     }
 
-    private static void EnsureDatesInOrder(DateOnly? start, DateOnly? end)
+    /// <summary>
+    /// "Sprint N" with N one more than the highest such number in the project (and never less than the count),
+    /// so deleting a sprint never makes the next default name repeat an existing one.
+    /// </summary>
+    private async Task<string> DefaultNameAsync(int projectId, CancellationToken ct)
     {
-        if (start is { } s && end is { } e && e <= s)
+        const string prefix = "Sprint ";
+        var names = await db.Sprints.AsNoTracking().Where(s => s.ProjectId == projectId).Select(s => s.Name).ToListAsync(ct);
+        var highest = names
+            .Select(n => n.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(n.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+                number < 1_000_000
+                    ? number
+                    : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        return $"{prefix}{Math.Max(highest, names.Count) + 1}";
+    }
+
+    /// <summary>
+    /// Dates must be in order, within <see cref="SprintRules.DateRangeYears"/> years of today, and at most
+    /// <see cref="SprintRules.MaxLengthDays"/> days apart: far-off or endless sprints are typing mistakes, and the
+    /// burndown has one entry per day.
+    /// </summary>
+    private void EnsureValidDates(DateOnly? start, DateOnly? end)
+    {
+        var today = DateOnly.FromDateTime(Now);
+        var earliest = today.AddYears(-SprintRules.DateRangeYears);
+        var latest = today.AddYears(SprintRules.DateRangeYears);
+
+        if (start is { } s && (s < earliest || s > latest))
         {
-            throw new RequestValidationException("endDate", SprintRules.EndDateMessage);
+            throw new RequestValidationException("startDate", SprintRules.DateRangeMessage);
+        }
+
+        if (end is { } e && (e < earliest || e > latest))
+        {
+            throw new RequestValidationException("endDate", SprintRules.DateRangeMessage);
+        }
+
+        if (start is { } from && end is { } to)
+        {
+            if (to <= from)
+            {
+                throw new RequestValidationException("endDate", SprintRules.EndDateMessage);
+            }
+
+            if (to.DayNumber - from.DayNumber > SprintRules.MaxLengthDays)
+            {
+                throw new RequestValidationException("endDate", SprintRules.LengthMessage);
+            }
         }
     }
 }

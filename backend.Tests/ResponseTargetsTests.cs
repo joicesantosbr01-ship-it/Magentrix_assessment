@@ -121,10 +121,13 @@ public class ResponseTargetsTests
     [InlineData(0.5, "1m")]
     [InlineData(59, "59m")]
     [InlineData(60, "1h")]
-    [InlineData(47 * 60 + 59, "47h")]
+    [InlineData(3 * 60 + 59, "3h 59m")]
+    [InlineData(47 * 60 + 59, "47h 59m")]
     [InlineData(48 * 60, "2d")]
-    [InlineData(80 * 60, "3d")]
-    public void Durations_are_rounded_down_to_minutes_hours_or_days(double minutes, string expected)
+    [InlineData(48 * 60 + 59, "2d")]
+    [InlineData(71 * 60 + 59, "2d 23h")]
+    [InlineData(80 * 60, "3d 8h")]
+    public void Durations_use_at_most_two_units_and_drop_a_zero_one(double minutes, string expected)
     {
         Assert.Equal(expected, ResponseTargets.FormatDuration(TimeSpan.FromMinutes(minutes)));
     }

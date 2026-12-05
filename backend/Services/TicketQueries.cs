@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using SupportDashboard.Api.Contracts;
+using SupportDashboard.Api.Data;
 using SupportDashboard.Api.Domain;
 
 namespace SupportDashboard.Api.Services;
@@ -70,7 +71,7 @@ public static class TicketQueries
 
         if (!string.IsNullOrWhiteSpace(query.Label))
         {
-            var label = query.Label.Trim().ToLowerInvariant();
+            var label = TicketRules.NormalizeLabel(query.Label);
             tickets = tickets.Where(t => t.Labels.Contains(label));
         }
 
@@ -89,12 +90,13 @@ public static class TicketQueries
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
+            // Both sides use the same Unicode-aware lower-casing; SQLite's lower() would leave "É" or "Ä" as they are.
             var term = query.Search.Trim().ToLowerInvariant();
             tickets = tickets.Where(t =>
-                t.Title.ToLower().Contains(term) ||
-                t.Description.ToLower().Contains(term) ||
-                t.CustomerName.ToLower().Contains(term) ||
-                t.CustomerEmail.ToLower().Contains(term));
+                SupportDbContext.UnicodeLower(t.Title).Contains(term) ||
+                SupportDbContext.UnicodeLower(t.Description).Contains(term) ||
+                SupportDbContext.UnicodeLower(t.CustomerName).Contains(term) ||
+                SupportDbContext.UnicodeLower(t.CustomerEmail).Contains(term));
         }
 
         return tickets;
@@ -138,7 +140,8 @@ public static class TicketQueries
 
     /// <summary>
     /// Urgency rank, mirroring <see cref="ResponseTargets.Evaluate(Ticket, DateTime)"/>:
-    /// 0 overdue, 1 due soon, 2 on track, 3 already responded or closed. Within a rank, High priority first.
+    /// 0 overdue, 1 due soon, 2 on track, 3 already responded but still open or in progress, 4 resolved or closed.
+    /// Within a rank, High priority first, then the earliest response target.
     /// </summary>
     private static IOrderedQueryable<Ticket> SortByUrgency(IQueryable<Ticket> tickets, bool ascending, DateTime now)
     {
@@ -155,9 +158,16 @@ public static class TicketQueries
                       (t.Priority == TicketPriority.Low && t.ResponseDueAt <= lowSoon)
                         ? 1
                         : 2
-                : 3;
+                : t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress
+                    ? 3
+                    : 4;
 
         var byRank = ascending ? tickets.OrderBy(rank) : tickets.OrderByDescending(rank);
-        return byRank.ThenByDescending(t => t.Priority);
+        // Among tickets still waiting for a response, the one whose target falls first is the most urgent.
+        // Responded and finished tickets have no deadline left, so they fall through to newest first.
+        return byRank.ThenByDescending(t => t.Priority).ThenBy(t =>
+            t.FirstResponseAt == null && (t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress)
+                ? t.ResponseDueAt
+                : (DateTime?)null);
     }
 }

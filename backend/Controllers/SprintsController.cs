@@ -10,7 +10,7 @@ namespace SupportDashboard.Api.Controllers;
 [Produces("application/json")]
 public sealed class SprintsController(ISprintService sprints) : ControllerBase
 {
-    /// <summary>Changes the name, goal or dates of a planned or active sprint.</summary>
+    /// <summary>Changes the name, goal or dates of a planned or active sprint; a planned sprint's dates can also be cleared.</summary>
     [HttpPatch]
     [ProducesResponseType<SprintResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -39,13 +39,15 @@ public sealed class SprintsController(ISprintService sprints) : ControllerBase
 
     /// <summary>
     /// Remaining story points and tickets for each day of a started sprint, for the burndown chart.
-    /// 409 when the sprint is still planned.
+    /// Days are counted in the time zone given as <c>tz</c> (an IANA id such as Europe/Berlin); without one, or
+    /// with one the server does not know, in UTC. 409 when the sprint is still planned.
     /// </summary>
     [HttpGet("burndown")]
     [ProducesResponseType<SprintBurndownResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public Task<SprintBurndownResponse> Burndown(int id, CancellationToken ct) => sprints.BurndownAsync(id, ct);
+    public Task<SprintBurndownResponse> Burndown(int id, [FromQuery] string? tz, CancellationToken ct) =>
+        sprints.BurndownAsync(id, tz, ct);
 
     /// <summary>Deletes a planned sprint; its tickets return to the backlog.</summary>
     [HttpDelete]
