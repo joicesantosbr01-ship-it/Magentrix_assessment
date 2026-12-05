@@ -1,3 +1,5 @@
+import { addDays, toIsoDay } from '@/utils/sprint'
+
 /**
  * The same rules and messages as backend/Contracts (TicketRules, AddCommentRequest), for instant
  * feedback. The API stays authoritative: its 400 field errors are shown on the same inputs.
@@ -16,7 +18,7 @@ export const MESSAGES = {
   description: 'Description is required (up to 5000 characters).',
   customerName: 'Customer name is required (up to 100 characters).',
   customerEmail: 'Enter a valid email address.',
-  comment: 'Comment must be 1–2000 characters.',
+  comment: "Comment can't be empty (up to 2000 characters).",
 } as const
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -107,18 +109,50 @@ export const SPRINT_MESSAGES = {
   goal: 'Goal can be at most 200 characters.',
   startDate: 'Choose a start date.',
   endDate: 'End date must be after the start date.',
+  dateRange: 'Dates must be within 5 years of today.',
+  length: 'A sprint can be at most 90 days long.',
 } as const
+
+/** As backend SprintRules: far-off or endless sprints are typing mistakes. */
+export const SPRINT_LIMITS = { maxLengthDays: 90, dateRangeYears: 5 } as const
 
 export function validateSprintName(value: string): string | undefined {
   const length = value.trim().length
   return length > 0 && length <= 60 ? undefined : SPRINT_MESSAGES.name
 }
 
-/** Both are ISO dates (2026-12-05), which compare correctly as text. */
-export function validateSprintDates(start: string, end: string, required = false): { startDate?: string; endDate?: string } {
+/** "2026-12-05" moved by whole years; 29 February becomes the 28th in a year without one, as DateOnly.AddYears does. */
+function shiftYears(isoDay: string, years: number): string {
+  const [y, m, d] = isoDay.split('-')
+  const year = Number(y) + years
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+  return `${String(year).padStart(4, '0')}-${m}-${m === '02' && d === '29' && !leap ? '28' : d}`
+}
+
+/** The first and last day a sprint date may be (within 5 years of `today`), e.g. for date inputs' min and max. */
+export function sprintDateBounds(today = toIsoDay(new Date())): { min: string; max: string } {
+  return { min: shiftYears(today, -SPRINT_LIMITS.dateRangeYears), max: shiftYears(today, SPRINT_LIMITS.dateRangeYears) }
+}
+
+/**
+ * The API's sprint date rules: within 5 years of today, end after start, at most 90 days long.
+ * All are ISO dates (2026-12-05), which compare correctly as text.
+ */
+export function validateSprintDates(
+  start: string,
+  end: string,
+  required = false,
+  today = toIsoDay(new Date()),
+): { startDate?: string; endDate?: string } {
   if (required && !start) return { startDate: SPRINT_MESSAGES.startDate }
   if (required && !end) return { endDate: SPRINT_MESSAGES.endDate }
-  return start && end && end <= start ? { endDate: SPRINT_MESSAGES.endDate } : {}
+  const { min, max } = sprintDateBounds(today)
+  const errors: { startDate?: string; endDate?: string } = {}
+  if (start && (start < min || start > max)) errors.startDate = SPRINT_MESSAGES.dateRange
+  if (end && (end < min || end > max)) errors.endDate = SPRINT_MESSAGES.dateRange
+  else if (start && end && end <= start) errors.endDate = SPRINT_MESSAGES.endDate
+  else if (start && end && end > addDays(start, SPRINT_LIMITS.maxLengthDays)) errors.endDate = SPRINT_MESSAGES.length
+  return errors
 }
 
 // ---------------------------------------------------------------- labels
@@ -126,11 +160,15 @@ export function validateSprintDates(start: string, end: string, required = false
 export const MAX_LABELS = 5
 export const MAX_LABEL_LENGTH = 24
 
+/** Shown when typed text cannot be a label; matches the API's labels message. */
+export const LABEL_MESSAGE = 'Use up to 24 letters, digits or hyphens (a-z, 0-9, -).'
+
 /**
  * A label as the API stores it: lower case, spaces as hyphens. Returns null when it cannot be a label
- * (too long, or characters other than letters, digits and hyphens).
+ * (too long, or characters other than a-z, 0-9 and hyphens). ASCII only, the same rule as the API's
+ * TicketRules.IsValidLabel, so anything accepted here is accepted there and can be typed back to filter.
  */
 export function normalizeLabel(value: string): string | null {
   const label = value.trim().toLowerCase().split(/\s+/).filter(Boolean).join('-')
-  return label.length <= MAX_LABEL_LENGTH && /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u.test(label) ? label : null
+  return label.length <= MAX_LABEL_LENGTH && /^[a-z0-9][a-z0-9-]*$/.test(label) ? label : null
 }

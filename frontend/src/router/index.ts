@@ -56,11 +56,14 @@ router.beforeEach(async (to) => {
   return true
 })
 
-router.afterEach((to) => {
+router.afterEach((to, from) => {
   const projects = useProjectsStore()
   const page = to.meta.page as ProjectPage | undefined
   if (page && PROJECT_PAGES.includes(page)) projects.lastPage = page
 
+  // A query change (filters, ?ticket=12, ?edit=1) stays on the same page and keeps its title, e.g. the
+  // ticket's own title that the detail page sets. (The first navigation comes from START, with no match.)
+  if (to.path === from.path && from.matched.length > 0) return
   const project = typeof to.params.key === 'string' ? projects.find(to.params.key)?.name : undefined
   document.title = [to.meta.title, project, 'Support Desk'].filter(Boolean).join(' · ')
 })

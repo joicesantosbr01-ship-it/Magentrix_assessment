@@ -119,7 +119,10 @@ export function useListQuery() {
   let searchTimer: ReturnType<typeof setTimeout> | undefined
 
   function navigate(next: TicketListQuery, replace = false) {
-    const location = { query: toRouteQuery(next) }
+    // An open ticket panel (?ticket=, ?edit=) isn't list state, but a search that lands after the
+    // manager opened a ticket must not close it.
+    const { ticket, edit } = route.query
+    const location = { query: { ...toRouteQuery(next), ...(ticket != null ? { ticket } : {}), ...(edit != null ? { edit } : {}) } }
     return replace ? router.replace(location) : router.push(location)
   }
 

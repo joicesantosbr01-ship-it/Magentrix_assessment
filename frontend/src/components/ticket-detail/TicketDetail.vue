@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ActivityTimeline from '@/components/ticket-detail/ActivityTimeline.vue'
 import CommentComposer from '@/components/ticket-detail/CommentComposer.vue'
@@ -53,6 +53,12 @@ const saving = computed(() => tickets.isSaving(id))
 // ---- editing title, description and customer
 
 const editing = shallowRef(false)
+const editForm = useTemplateRef<InstanceType<typeof TicketForm>>('editForm')
+
+defineExpose({
+  /** The edit form is open with changes that haven't been saved. */
+  hasUnsavedChanges: () => editing.value && !!editForm.value?.isDirty(),
+})
 
 // Another ticket in the same panel starts closed, not in the form the previous one left open.
 watch(
@@ -140,11 +146,11 @@ function confirmDelete(target: Ticket) {
       </div>
     </div>
 
-    <EmptyState v-else-if="state === 'not-found'" icon="alert" title="Ticket not found" :message="`Ticket ${id} doesn't exist or was deleted.`">
+    <EmptyState v-else-if="state === 'not-found'" heading-level="h1" icon="alert" title="Ticket not found" :message="`Ticket ${id} doesn't exist or was deleted.`">
       <slot name="not-found" />
     </EmptyState>
 
-    <EmptyState v-else-if="state === 'error' && !ticket" tone="danger" icon="alertCircle" title="Couldn't load this ticket" :message="detail.errorMessage.value">
+    <EmptyState v-else-if="state === 'error' && !ticket" heading-level="h1" tone="danger" icon="alertCircle" title="Couldn't load this ticket" :message="detail.errorMessage.value">
       <BaseButton variant="primary" icon="refresh" @click="detail.reload()">Try again</BaseButton>
     </EmptyState>
 
@@ -176,7 +182,7 @@ function confirmDelete(target: Ticket) {
             <h2 class="text-lg font-bold text-ink">{{ editing ? 'Edit ticket' : 'Description' }}</h2>
             <TicketForm
               v-if="editing && formValues"
-              :key="ticket.version"
+              ref="editForm"
               mode="edit"
               :initial="formValues"
               :submit="saveEdit"
@@ -187,11 +193,12 @@ function confirmDelete(target: Ticket) {
             <p v-else class="max-w-[72ch] leading-relaxed break-words whitespace-pre-wrap text-ink-soft">{{ ticket.description }}</p>
           </section>
 
-          <TicketAttachments :ticket-id="id" @changed="detail.reloadActivity()" />
+          <!-- Keyed by ticket, so a panel that moves to another ticket doesn't carry over uploads, tabs or a comment. -->
+          <TicketAttachments :key="id" :ticket-id="id" @changed="detail.reloadActivity()" />
 
-          <ActivityTimeline :items="detail.activity.value" :state="detail.activityState.value" @retry="detail.reloadActivity()">
+          <ActivityTimeline :key="id" :items="detail.activity.value" :state="detail.activityState.value" @retry="detail.reloadActivity()">
             <template #composer>
-              <CommentComposer :post="detail.addComment" />
+              <CommentComposer :ticket-id="id" :post="detail.addComment" />
             </template>
           </ActivityTimeline>
         </div>

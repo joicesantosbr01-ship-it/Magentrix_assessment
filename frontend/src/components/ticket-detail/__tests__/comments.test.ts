@@ -8,7 +8,7 @@ describe('CommentComposer', () => {
   const button = (w: ReturnType<typeof mount>) => w.get('button[type="submit"]')
 
   it('is disabled while the text is empty or only spaces', async () => {
-    const wrapper = mount(CommentComposer, { props: { post: vi.fn() } })
+    const wrapper = mount(CommentComposer, { props: { ticketId: 1, post: vi.fn() } })
     expect(button(wrapper).attributes('disabled')).toBeDefined()
     await wrapper.get('textarea').setValue('   ')
     expect(button(wrapper).attributes('disabled')).toBeDefined()
@@ -20,7 +20,7 @@ describe('CommentComposer', () => {
 
   it('posts the trimmed text and clears the box on success', async () => {
     const post = vi.fn().mockResolvedValue(true)
-    const wrapper = mount(CommentComposer, { props: { post } })
+    const wrapper = mount(CommentComposer, { props: { ticketId: 2, post } })
     await wrapper.get('textarea').setValue('  Refund issued.  ')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -29,7 +29,7 @@ describe('CommentComposer', () => {
   })
 
   it('keeps the text when posting fails', async () => {
-    const wrapper = mount(CommentComposer, { props: { post: vi.fn().mockResolvedValue(false) } })
+    const wrapper = mount(CommentComposer, { props: { ticketId: 3, post: vi.fn().mockResolvedValue(false) } })
     await wrapper.get('textarea').setValue('Please keep me')
     await wrapper.get('form').trigger('submit')
     await flushPromises()

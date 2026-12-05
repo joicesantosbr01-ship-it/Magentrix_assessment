@@ -37,6 +37,12 @@ function onKey(key: string) {
   keyEdited.value = true
   values.key = key.toUpperCase().replace(/[^A-Z]/g, '')
   if (errors.key) errors.key = validateProjectKey(values.key)
+  // Typing a character that is stripped (a digit, a space) leaves the key as it was, so nothing
+  // re-renders and the field would keep showing it. Put the field back in step with what will be sent.
+  void nextTick(() => {
+    const input = form.value?.querySelector<HTMLInputElement>('[data-field="key"] input')
+    if (input && input.value !== values.key) input.value = values.key
+  })
 }
 
 function focusFirstError() {
@@ -74,6 +80,7 @@ async function submit() {
       <BaseInput v-model="values.name" label="Name" :maxlength="60" autocomplete="off" :error="errors.name" @update:model-value="onName" />
       <BaseInput
         :model-value="values.key"
+        data-field="key"
         label="Key"
         :maxlength="6"
         autocomplete="off"

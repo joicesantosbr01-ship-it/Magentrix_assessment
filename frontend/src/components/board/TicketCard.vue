@@ -5,6 +5,7 @@ import AttachmentCount from '@/components/tickets/AttachmentCount.vue'
 import LabelChips from '@/components/tickets/LabelChips.vue'
 import MoveToMenu from '@/components/tickets/MoveToMenu.vue'
 import PointsChip from '@/components/tickets/PointsChip.vue'
+import PriorityIndicator from '@/components/tickets/PriorityIndicator.vue'
 import ResponseBadge from '@/components/tickets/ResponseBadge.vue'
 import TicketStub from '@/components/tickets/TicketStub.vue'
 import TypeBadge from '@/components/tickets/TypeBadge.vue'
@@ -82,6 +83,7 @@ function onKeydown(event: KeyboardEvent) {
           </div>
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <TypeBadge :type="ticket.type" />
+            <PriorityIndicator :priority="ticket.priority" compact />
             <ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" />
             <UnreviewedTag v-if="ticket.isUnreviewed" />
           </div>
@@ -94,9 +96,10 @@ function onKeydown(event: KeyboardEvent) {
             <MoveToMenu :options="moveOptions" :label="`Move ${ticket.key} to`" :disabled="saving" @move="emit('move', $event)" />
             <button
               type="button"
-              class="flex size-7 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-overdue-bg hover:text-high-fg"
+              class="flex size-7 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-overdue-bg hover:text-high-fg disabled:pointer-events-none disabled:opacity-50"
               :aria-label="`Delete ${ticket.key}`"
               title="Delete"
+              :disabled="saving"
               @click="emit('delete')"
             >
               <AppIcon name="trash" :size="15" />

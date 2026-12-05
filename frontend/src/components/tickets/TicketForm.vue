@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
@@ -54,8 +54,38 @@ defineSlots<{ default?(): unknown }>()
 
 const values = reactive<TicketFormValues>({ ...initial })
 const errors = reactive<FieldErrors<TicketFormField>>({})
+/** A server refusal that names no field on this form (e.g. the sprint was completed meanwhile). */
+const formError = shallowRef('')
 const submitting = shallowRef(false)
 const form = useTemplateRef<HTMLFormElement>('form')
+const labelsInput = useTemplateRef<InstanceType<typeof LabelsInput>>('labelsInput')
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const copy = <V,>(value: V): V => (Array.isArray(value) ? ([...value] as V) : value)
+
+/** True when something differs from what the form started with. */
+function isDirty(): boolean {
+  return (Object.keys(initial) as TicketFormField[]).some((key) => !same(values[key], initial[key]))
+}
+
+defineExpose({ isDirty })
+
+/** The ticket as the form last took it in: a field still equal to this one hasn't been touched. */
+let base: TicketFormValues = { ...initial, labels: [...initial.labels] }
+
+// The ticket can change while the form is open (a field saved from the details panel, or a reload):
+// take the new value for every field the manager hasn't touched, and keep whatever they typed.
+// The form's own save is skipped: its optimistic copy and the rollback after a failure are not news,
+// and comparing against them would put the old text back over what the manager typed.
+function adopt(next: TicketFormValues) {
+  if (submitting.value) return
+  for (const key of Object.keys(next) as TicketFormField[]) {
+    if (same(values[key], base[key]) && !same(next[key], base[key])) Object.assign(values, { [key]: copy(next[key]) })
+  }
+  base = { ...next, labels: [...next.labels] }
+}
+
+watch(() => initial, adopt)
 
 const priorityOptions: SelectOption<TicketPriority>[] = TICKET_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))
 const typeOptions: SelectOption<TicketType>[] = TICKET_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))
@@ -95,8 +125,11 @@ onMounted(() => {
 })
 
 async function onSubmit() {
+  formError.value = ''
   const local = validateTicket(textFields())
-  if (hasErrors(local)) {
+  // Text left in the labels box is added now; text that can't be a label stops the submit, so it isn't lost.
+  const labelsAccepted = labelsInput.value?.commit() ?? true
+  if (hasErrors(local) || !labelsAccepted) {
     showErrors(local)
     return
   }
@@ -105,13 +138,18 @@ async function onSubmit() {
     const outcome = await submit({ ...values })
     if (!outcome.ok && outcome.fieldErrors) {
       const known: FieldErrors<TicketFormField> = {}
+      const other: string[] = []
       for (const [key, message] of Object.entries(outcome.fieldErrors)) {
         if (key in values) known[key as TicketFormField] = message
+        else other.push(message)
       }
+      formError.value = other.join(' ')
       showErrors(known)
     }
   } finally {
     submitting.value = false
+    // Catch up with a change made elsewhere while this save was in flight; typed text stays.
+    adopt(initial)
   }
 }
 </script>
@@ -158,8 +196,9 @@ async function onSubmit() {
       <BaseSelect v-model="values.type" label="Type" :options="typeOptions" :error="errors.type" />
       <BaseSelect v-model="values.storyPoints" label="Story points" :options="pointOptions" :error="errors.storyPoints" />
     </div>
-    <LabelsInput v-if="mode === 'create'" v-model="values.labels" :suggestions="labelSuggestions" :error="errors.labels" />
+    <LabelsInput v-if="mode === 'create'" ref="labelsInput" v-model="values.labels" :suggestions="labelSuggestions" :error="errors.labels" />
     <slot />
+    <p v-if="formError" role="alert" class="text-sm text-high-fg">{{ formError }}</p>
     <div class="flex justify-end gap-2 pt-1">
       <BaseButton :disabled="submitting" @click="emit('cancel')">Cancel</BaseButton>
       <BaseButton type="submit" variant="primary" :loading="submitting">{{ submitLabel }}</BaseButton>

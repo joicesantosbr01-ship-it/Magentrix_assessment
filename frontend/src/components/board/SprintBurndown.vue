@@ -5,6 +5,7 @@ import { sprintsApi } from '@/api/projects'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
+import { useNow } from '@/composables/useNow'
 import { useTicketsStore } from '@/stores/tickets'
 import type { SprintBurndown } from '@/types/project'
 import { axisTicks, burndownSeries, paceSummary, type BurndownMode } from '@/utils/burndown'
@@ -67,6 +68,13 @@ watch(
     clearTimeout(timer)
     timer = setTimeout(() => void load(), 400)
   },
+)
+
+// After midnight "today" is a new day on the chart; the board can stay open overnight.
+const now = useNow()
+watch(
+  () => now.value.toDateString(),
+  () => void load(),
 )
 
 function chooseMode(value: BurndownMode) {
@@ -239,7 +247,7 @@ const done = computed(() => (series.value?.current?.remaining == null ? 0 : seri
           @keydown="onKeydown"
           @blur="hovered = null"
         >
-          <svg :width="width" :height="HEIGHT" :viewBox="`0 0 ${width} ${HEIGHT}`" class="block" aria-hidden="true">
+          <svg :width="width" :height="HEIGHT" :viewBox="`0 0 ${width} ${HEIGHT}`" class="block max-w-full" aria-hidden="true">
             <g v-for="g in chart.gridlines" :key="g.value">
               <line :x1="MARGIN.left" :x2="chart.right" :y1="g.y" :y2="g.y" :stroke="g.value === 0 ? 'var(--color-rule)' : 'var(--color-line)'" stroke-width="1" />
               <text :x="MARGIN.left - 8" :y="g.y" dy="0.32em" text-anchor="end" class="fill-ink-muted text-xs tabular-nums">{{ g.value }}</text>

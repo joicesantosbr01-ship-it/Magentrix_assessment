@@ -45,6 +45,8 @@ async function onDelete(target: Ticket) {
   // Leave first: leaving a page sends pending deletes, and this one should keep its Undo window.
   await router.push(back.to.value)
   tickets.deleteTicket(target.id)
+  // The page that held focus is gone: carry on from the content of the one shown now, not from <body>.
+  document.getElementById('main')?.focus()
 }
 </script>
 

@@ -63,6 +63,9 @@ export interface SprintInput {
   goal?: string
   startDate?: string
   endDate?: string
+  /** Updates only: remove the date (a planned sprint's; an active sprint needs both). */
+  clearStartDate?: boolean
+  clearEndDate?: boolean
 }
 
 export interface CompleteSprintResult {

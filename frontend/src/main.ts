@@ -18,4 +18,7 @@ app.use(router)
 router.beforeEach((to, from) => {
   if (to.path !== from.path) void useTicketsStore().flushPendingDeletes()
 })
+// Closing or reloading the tab, or typing another address, ends the Undo window too: without this the
+// timer dies with the page and a confirmed delete never reaches the server. The requests use keepalive.
+window.addEventListener('pagehide', () => void useTicketsStore().flushPendingDeletes())
 app.mount('#app')

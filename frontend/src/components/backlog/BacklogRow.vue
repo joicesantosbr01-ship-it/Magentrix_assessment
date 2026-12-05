@@ -5,6 +5,7 @@ import AttachmentCount from '@/components/tickets/AttachmentCount.vue'
 import LabelChips from '@/components/tickets/LabelChips.vue'
 import MoveToMenu from '@/components/tickets/MoveToMenu.vue'
 import PointsChip from '@/components/tickets/PointsChip.vue'
+import PriorityIndicator from '@/components/tickets/PriorityIndicator.vue'
 import ResponseBadge from '@/components/tickets/ResponseBadge.vue'
 import StatusBadge from '@/components/tickets/StatusBadge.vue'
 import TicketStub from '@/components/tickets/TicketStub.vue'
@@ -57,6 +58,7 @@ const { isDragging } = useDraggableTicket(row, () => ticket.id, () => movable &&
       </RouterLink>
       <span class="flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
         <TypeBadge :type="ticket.type" />
+        <PriorityIndicator :priority="ticket.priority" compact />
         {{ ticket.customerName }}
         <LabelChips v-if="ticket.labels.length" :labels="ticket.labels" :max="2" />
         <UnreviewedTag v-if="ticket.isUnreviewed" />

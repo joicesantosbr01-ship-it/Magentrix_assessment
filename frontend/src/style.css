@@ -44,6 +44,8 @@
   --color-line: #e2ddef;
   --color-line-soft: #ece8f5;
   --color-rule: #cfc8e3;
+  /* The edge of an input or select: at least 3:1 against white and the canvas, unlike the decorative rules. */
+  --color-control-border: #8a7fa6;
   --color-track: #e9e5f3;
 
   --color-open-fg: #1e40af;
@@ -62,7 +64,8 @@
   --color-high-fg: #b91c1c;
   --color-high-bar: #dc2626;
   --color-medium-fg: #b45309;
-  --color-medium-bar: #f59e0b;
+  /* Darker than amber-500 so the ticket edge and the bars reach 3:1 on white and on the canvas. */
+  --color-medium-bar: #cc6c05;
   --color-low-fg: #475569;
   --color-low-bar: #64748b;
   --color-bar-off: #d9d4e6;

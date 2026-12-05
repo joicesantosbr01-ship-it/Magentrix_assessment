@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, formatSprintDates, sprintTiming, toIsoDay } from '@/utils/sprint'
-import { suggestProjectKey, validateProjectKey, validateProjectName, validateSprintDates, validateSprintName } from '@/utils/validation'
+import { sprintDateBounds, suggestProjectKey, validateProjectKey, validateProjectName, validateSprintDates, validateSprintName } from '@/utils/validation'
 
 describe('sprint dates', () => {
   const today = new Date(2026, 11, 5, 15, 30) // 5 Dec 2026, local time
@@ -65,5 +65,15 @@ describe('project and sprint validation (mirrors the API rules)', () => {
     expect(validateSprintDates('2026-12-01', '2026-12-10')).toEqual({})
     expect(validateSprintDates('', '')).toEqual({})
     expect(validateSprintDates('', '2026-12-10', true)).toHaveProperty('startDate')
+  })
+
+  it('applies the API rules for range and length (SprintRules)', () => {
+    const today = '2026-12-06'
+    expect(sprintDateBounds(today)).toEqual({ min: '2021-12-06', max: '2031-12-06' })
+    expect(sprintDateBounds('2028-02-29')).toEqual({ min: '2023-02-28', max: '2033-02-28' })
+    expect(validateSprintDates('2021-12-05', '2021-12-20', false, today)).toEqual({ startDate: 'Dates must be within 5 years of today.' })
+    expect(validateSprintDates('2031-12-01', '2031-12-07', false, today)).toEqual({ endDate: 'Dates must be within 5 years of today.' })
+    expect(validateSprintDates('2026-12-01', '2027-03-01', false, today)).toEqual({}) // exactly 90 days
+    expect(validateSprintDates('2026-12-01', '2027-03-02', false, today)).toEqual({ endDate: 'A sprint can be at most 90 days long.' })
   })
 })

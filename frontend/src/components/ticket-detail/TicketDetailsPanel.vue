@@ -60,6 +60,14 @@ const sprintOptions = computed<SelectOption<string>[]>(() => {
   return options
 })
 
+/** A done ticket of a completed sprint is part of that sprint's record: the API refuses to move it. */
+const sprintLocked = computed(
+  () =>
+    (ticket.status === 'Resolved' || ticket.status === 'Closed') &&
+    ticket.sprintId !== null &&
+    sprints.some((s) => s.id === ticket.sprintId && s.state === 'Completed'),
+)
+
 /** The usual planning sizes; any other estimate a ticket already has stays selectable. */
 const POINT_SIZES = [1, 2, 3, 5, 8, 13, 21]
 const pointOptions = computed<SelectOption<string>[]>(() => {
@@ -108,13 +116,21 @@ const sprint = computed<string>({
 <template>
   <aside aria-label="Ticket details" class="flex flex-col gap-6">
     <div class="flex flex-col gap-3.5" :aria-busy="saving">
-      <BaseSelect v-model="status" label="Status" :options="statusOptions" :disabled="saving" />
-      <BaseSelect v-model="type" label="Type" :options="typeOptions" :disabled="saving" />
-      <BaseSelect v-model="priority" label="Priority" :options="priorityOptions" :disabled="saving" />
-      <BaseSelect v-model="assignee" label="Assignee" :options="assigneeOptions" :disabled="saving" />
-      <BaseSelect v-model="sprint" label="Sprint" :options="sprintOptions" :disabled="saving" />
-      <BaseSelect v-model="storyPoints" label="Story points" :options="pointOptions" :disabled="saving" />
-      <LabelsInput v-model="labels" :suggestions="projectLabels.forProject(ticket.projectKey)" :disabled="saving" />
+      <BaseSelect v-model="status" label="Status" :options="statusOptions" :busy="saving" />
+      <BaseSelect v-model="type" label="Type" :options="typeOptions" :busy="saving" />
+      <BaseSelect v-model="priority" label="Priority" :options="priorityOptions" :busy="saving" />
+      <BaseSelect v-model="assignee" label="Assignee" :options="assigneeOptions" :busy="saving" />
+      <BaseSelect
+        v-model="sprint"
+        label="Sprint"
+        :options="sprintOptions"
+        :busy="saving"
+        :disabled="sprintLocked"
+        :hint="sprintLocked ? 'Done tickets stay in the completed sprint they were finished in. Reopen the ticket to plan it again.' : undefined"
+      />
+      <BaseSelect v-model="storyPoints" label="Story points" :options="pointOptions" :busy="saving" />
+      <!-- Keyed by ticket: changes queued while a save runs belong to this ticket, not the next one shown. -->
+      <LabelsInput :key="ticket.id" v-model="labels" :suggestions="projectLabels.forProject(ticket.projectKey)" :busy="saving" />
     </div>
 
     <dl class="rule-top divide-y divide-line border-b border-line text-sm">

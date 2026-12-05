@@ -15,10 +15,10 @@ const { summary, activeView } = defineProps<{
 const emit = defineEmits<{ select: [view: TicketView | null] }>()
 
 const FIGURES: { view: TicketView; note: string; key: 'unreviewed' | 'overdue' | 'highOpen' | 'unassignedOpen'; urgent?: boolean }[] = [
-  { view: 'Unreviewed', note: 'Open, nobody has replied yet', key: 'unreviewed' },
+  { view: 'Unreviewed', note: 'Open, untouched since it came in', key: 'unreviewed' },
   { view: 'Overdue', note: 'First response is late', key: 'overdue', urgent: true },
   { view: 'High', note: 'Open or in progress', key: 'highOpen' },
-  { view: 'Unassigned', note: 'Open with nobody on it', key: 'unassignedOpen' },
+  { view: 'Unassigned', note: 'Open or in progress, nobody on it', key: 'unassignedOpen' },
 ]
 
 const figures = computed(() => FIGURES.map((f) => ({ ...f, label: VIEW_LABELS[f.view], count: summary ? summary[f.key] : null })))

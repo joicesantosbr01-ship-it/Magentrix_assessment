@@ -3,13 +3,16 @@ import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch 
 import TicketDetail from '@/components/ticket-detail/TicketDetail.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useTicketsStore } from '@/stores/tickets'
 import type { Ticket } from '@/types/ticket'
+import { lockScroll } from '@/utils/scrollLock'
 
 /**
  * A ticket in a panel that slides in from the right, over the page the manager is on, so the board
  * stays where it was. It is a modal dialog: focus moves in, Tab stays inside, Escape or a click on
- * the dimmed page closes it, and focus goes back to the ticket that opened it.
+ * the dimmed page closes it, and focus goes back to the ticket that opened it. With unsaved edits it
+ * asks before closing. (An unsent comment is kept with its ticket, so it needs no question.)
  */
 const { ticketId } = defineProps<{
   /** The ticket to show; null closes the panel. */
@@ -20,6 +23,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const tickets = useTicketsStore()
 const panel = useTemplateRef<HTMLElement>('panel')
+const detail = useTemplateRef<InstanceType<typeof TicketDetail>>('detail')
 const open = computed(() => ticketId !== null)
 
 // The panel keeps showing its ticket while it slides out.
@@ -36,11 +40,20 @@ const label = computed(() => ticket.value?.key ?? `Ticket ${shownId.value ?? ''}
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 let returnFocusTo: HTMLElement | null = null
+let unlockScroll: (() => void) | null = null
+
+const confirmingDiscard = shallowRef(false)
+
+/** Escape, the dimmed page and the close button: closes, unless that would drop unsaved edits. */
+function requestClose() {
+  if (detail.value?.hasUnsavedChanges()) confirmingDiscard.value = true
+  else emit('close')
+}
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.stopPropagation()
-    emit('close')
+    requestClose()
     return
   }
   if (event.key !== 'Tab' || !panel.value) return
@@ -59,9 +72,16 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 function release() {
-  document.body.style.overflow = ''
-  returnFocusTo?.focus()
+  unlockScroll?.()
+  unlockScroll = null
+  const target = returnFocusTo
   returnFocusTo = null
+  target?.focus()
+  // The ticket that opened the panel can be gone (deleted from the panel): then the page's content
+  // takes focus rather than <body>.
+  void nextTick(() => {
+    if (target && !target.isConnected) document.getElementById('main')?.focus()
+  })
 }
 
 watch(
@@ -69,7 +89,7 @@ watch(
   async (isOpen) => {
     if (isOpen) {
       returnFocusTo = document.activeElement as HTMLElement | null
-      document.body.style.overflow = 'hidden'
+      unlockScroll ??= lockScroll()
       await nextTick()
       panel.value?.focus()
     } else {
@@ -93,7 +113,7 @@ function onDelete(target: Ticket) {
 <template>
   <Teleport to="body">
     <Transition name="drawer">
-      <div v-if="open && shownId !== null" class="fixed inset-0 z-30 flex justify-end bg-[rgba(30,16,53,0.45)]" @keydown="onKeydown" @mousedown.self="emit('close')">
+      <div v-if="open && shownId !== null" class="fixed inset-0 z-30 flex justify-end bg-[rgba(30,16,53,0.45)]" @keydown="onKeydown" @mousedown.self="requestClose">
         <div
           ref="panel"
           role="dialog"
@@ -116,14 +136,14 @@ function onDelete(target: Ticket) {
               aria-label="Close ticket"
               title="Close (Esc)"
               class="flex size-8 shrink-0 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-lane hover:text-ink"
-              @click="emit('close')"
+              @click="requestClose"
             >
               <AppIcon name="x" :size="18" />
             </button>
           </div>
 
           <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
-            <TicketDetail :id="shownId" @delete="onDelete">
+            <TicketDetail ref="detail" :id="shownId" @delete="onDelete">
               <template #not-found>
                 <BaseButton @click="emit('close')">Close</BaseButton>
               </template>
@@ -133,4 +153,11 @@ function onDelete(target: Ticket) {
       </div>
     </Transition>
   </Teleport>
+  <ConfirmDialog
+    v-model:open="confirmingDiscard"
+    title="Discard your changes?"
+    :message="`Your edits to ${label} haven't been saved. Closing the panel drops them.`"
+    confirm-label="Discard changes"
+    @confirm="emit('close')"
+  />
 </template>

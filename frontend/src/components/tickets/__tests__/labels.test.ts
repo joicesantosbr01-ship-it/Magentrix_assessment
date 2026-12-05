@@ -71,6 +71,32 @@ describe('LabelsInput', () => {
     expect(input.attributes('aria-invalid')).toBe('true')
   })
 
+  it('applies an add and a remove asked for while another change was saving, as one change once it is done', async () => {
+    const wrapper = mount(LabelsInput, { props: { modelValue: ['export', 'payments'], busy: true, 'onUpdate:modelValue': () => {} } })
+    const input = wrapper.get('input')
+
+    await input.setValue('Mobile')
+    await input.trigger('keydown', { key: 'Enter' })
+    await wrapper.get('button[aria-label="Remove label export"]').trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(wrapper.text()).toContain('your label change follows')
+
+    await wrapper.setProps({ busy: false })
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['mobile', 'payments']]])
+    expect(input.element.value).toBe('')
+  })
+
+  it('adds a label picked or left in the box while saving once the save is done', async () => {
+    const wrapper = mount(LabelsInput, { props: { modelValue: [], busy: true, suggestions: ['api'], 'onUpdate:modelValue': () => {} } })
+
+    await wrapper.get('input').setValue('api')
+    await wrapper.get('input').trigger('blur')
+    await wrapper.setProps({ busy: false })
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['api']]])
+  })
+
   it('stops at five labels', () => {
     const wrapper = mountInput(['a', 'b', 'c', 'd', 'e'])
 

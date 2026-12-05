@@ -10,6 +10,7 @@ import TicketFilters from '@/components/tickets/TicketFilters.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useListQuery } from '@/composables/useListQuery'
+import { useNow } from '@/composables/useNow'
 import { useBoardStore } from '@/stores/board'
 import { useProjectsStore } from '@/stores/projects'
 import { useSprintsStore } from '@/stores/sprints'
@@ -47,6 +48,12 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => board.clear())
+
+// Response targets run down with the clock, and others change tickets too: re-read the cards in place
+// once a minute (a full reload would reset the order cards were dropped in and the "Show more" pages).
+watch(useNow(), () => {
+  if (document.visibilityState !== 'hidden') void board.refreshCards()
+})
 
 const loadingSprints = computed(() => sprints.status === 'loading' || sprints.status === 'idle')
 const plannedCount = computed(() => sprints.planned.length)

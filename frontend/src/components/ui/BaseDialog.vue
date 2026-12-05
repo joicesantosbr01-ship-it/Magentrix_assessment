@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import { lockScroll } from '@/utils/scrollLock'
 
 /**
  * Modal dialog: focus moves inside on open (to `[data-autofocus]`, else the first form field, else the first control), Tab stays inside,
@@ -22,6 +23,7 @@ defineSlots<{
 const titleId = useId()
 const panel = useTemplateRef<HTMLElement>('panel')
 let returnFocusTo: HTMLElement | null = null
+let unlockScroll: (() => void) | null = null
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
@@ -54,24 +56,35 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+/**
+ * The overlay is also the scroll container, and a press on its scrollbar is reported on the overlay
+ * itself; only a press inside its content box counts as a click on the dimmed page.
+ */
+function onBackdropDown(event: MouseEvent) {
+  const overlay = event.currentTarget as HTMLElement
+  if (event.target === overlay && event.clientX < overlay.clientWidth && event.clientY < overlay.clientHeight) close()
+}
+
 function restoreFocus() {
-  document.body.style.overflow = ''
+  unlockScroll?.()
+  unlockScroll = null
   returnFocusTo?.focus()
   returnFocusTo = null
 }
 
 watch(
   open,
-  async (isOpen) => {
+  async (isOpen, wasOpen) => {
     if (isOpen) {
       returnFocusTo = document.activeElement as HTMLElement | null
-      document.body.style.overflow = 'hidden'
+      unlockScroll ??= lockScroll()
       await nextTick()
       const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
       // Forms start on their first field rather than on the close button.
       const firstField = panel.value?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)')
       ;(preferred ?? firstField ?? focusables()[0] ?? panel.value)?.focus()
-    } else {
+    } else if (wasOpen) {
+      // A dialog that starts closed has nothing to give back (and must not unlock a panel behind it).
       restoreFocus()
     }
   },
@@ -91,7 +104,7 @@ const WIDTHS = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[720px]' }
       v-if="open"
       class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[rgba(30,16,53,0.5)] p-4 sm:items-center"
       @keydown="onKeydown"
-      @mousedown.self="close"
+      @mousedown="onBackdropDown"
     >
       <div
         ref="panel"

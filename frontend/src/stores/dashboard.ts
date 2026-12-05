@@ -7,6 +7,8 @@ import { useProjectsStore } from '@/stores/projects'
 import { toApiError, useTicketsStore } from '@/stores/tickets'
 import type { DashboardSummary } from '@/types/ticket'
 
+const FRESH_MS = 5_000
+
 /** The current project's counts for the attention strip, status bar, quick filters and view tabs. */
 export const useDashboardStore = defineStore('dashboard', () => {
   const summary = shallowRef<DashboardSummary | null>(null)
@@ -39,9 +41,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
     }
   }
 
-  /** Loads once; later calls reuse what is there (Refresh and ticket changes reload it). */
+  /**
+   * Loads the figures when there are none or they are more than a few seconds old: coming back to the
+   * Tickets page reloads its list, and the figures above it must not be older than the rows.
+   */
   function ensureLoaded() {
-    if (!summary.value && !loading.value) void refresh()
+    if (loading.value) return
+    if (!summary.value || !loadedAt.value || Date.now() - loadedAt.value.getTime() > FRESH_MS) void refresh()
   }
 
   // Another project's figures must never show under this project's name.

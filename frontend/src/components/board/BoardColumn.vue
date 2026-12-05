@@ -86,7 +86,7 @@ const loading = computed(() => column.status === 'loading' || column.status === 
         <p v-if="cards.length === 0 && !isOver" class="px-2 py-6 text-center text-sm text-ink-muted">{{ EMPTY[status] }}</p>
         <div v-if="remaining > 0" class="mt-2 flex items-center justify-between gap-2 px-1 text-sm text-ink-muted">
           <span>{{ column.ids.length }} of {{ column.total }}</span>
-          <BaseButton size="sm" variant="ghost" @click="emit('loadMore')">Show more</BaseButton>
+          <BaseButton size="sm" variant="ghost" :loading="column.loadingMore" @click="emit('loadMore')">Show more</BaseButton>
         </div>
       </template>
     </div>

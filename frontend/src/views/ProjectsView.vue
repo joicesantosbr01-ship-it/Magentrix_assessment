@@ -8,7 +8,8 @@ import { useProjectsStore } from '@/stores/projects'
 
 /** Every project with what is active in it. Opening one goes to its board. */
 const projects = useProjectsStore()
-void projects.load()
+// The counts change with every ticket edit, so coming back here reloads them (the list stays on screen meanwhile).
+void (projects.status === 'ready' ? projects.refresh() : projects.load())
 projects.setCurrent(null)
 
 const creating = shallowRef(false)

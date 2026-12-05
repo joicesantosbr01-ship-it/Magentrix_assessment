@@ -1,15 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { ticketsApi } from '@/api/tickets'
 import TicketBoard from '@/components/board/TicketBoard.vue'
 import { useBoardStore } from '@/stores/board'
+import { useToastStore } from '@/stores/toasts'
 import { makeTicket } from '@/test/factories'
 import type { Ticket, TicketStatus } from '@/types/ticket'
 
 const SPRINT = 7
+// Each test gets its own store, and boards are unmounted after it, so no earlier board can act on a later test's store.
+let pinia: Pinia
+enableAutoUnmount(afterEach)
 
 function card(id: number, status: TicketStatus, overrides: Partial<Ticket> = {}) {
   return makeTicket({ id, status, sprintId: SPRINT, sprintName: 'Sprint 1', ...overrides })
@@ -20,7 +24,7 @@ async function mountBoard(byStatus: Partial<Record<TicketStatus, Ticket[]>>, pro
     const items = byStatus[query.status![0]!] ?? []
     return { items, totalCount: items.length, page: 1, pageSize: 50 }
   })
-  await useBoardStore().load('SUP', SPRINT, { search: '', priority: [], assignee: null })
+  await useBoardStore(pinia).load('SUP', SPRINT, { search: '', priority: [], assignee: null })
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -29,7 +33,7 @@ async function mountBoard(byStatus: Partial<Record<TicketStatus, Ticket[]>>, pro
       { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
     ],
   })
-  const wrapper = mount(TicketBoard, { props, global: { plugins: [router] }, attachTo: document.body })
+  const wrapper = mount(TicketBoard, { props, global: { plugins: [pinia, router] }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -45,7 +49,8 @@ function keys(wrapper: Awaited<ReturnType<typeof mountBoard>>, status: TicketSta
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   document.body.innerHTML = ''
 })
 
@@ -71,7 +76,7 @@ describe('TicketBoard', () => {
     expect(first.get('a').attributes('href')).toBe('/tickets/12')
   })
 
-  it('Shift+Right moves the focused card to the next status, keeps focus on it and announces the move', async () => {
+  it('Shift+Right moves the focused card to the next status, keeps focus on it and announces the move once, in the toast', async () => {
     const wrapper = await mountBoard({ Open: [card(12, 'Open', { version: 3 })] })
     const update = vi.spyOn(ticketsApi, 'update').mockResolvedValue(card(12, 'InProgress', { version: 4 }))
     const focused = column(wrapper, 'Open').get('[data-card]')
@@ -84,7 +89,7 @@ describe('TicketBoard', () => {
     expect(keys(wrapper, 'InProgress')).toEqual(['SUP-12'])
     expect(keys(wrapper, 'Open')).toEqual([])
     expect(document.activeElement?.getAttribute('aria-label')).toContain('SUP-12')
-    expect(wrapper.get('p[aria-live="polite"]').text()).toBe('SUP-12 moved to In progress')
+    expect(useToastStore(pinia).toasts.at(-1)?.message).toBe('SUP-12 moved to In progress')
   })
 
   it('Shift+Left moves back, and there is nothing before Open or after Closed', async () => {
@@ -123,7 +128,7 @@ describe('TicketBoard', () => {
     expect(keys(wrapper, 'Closed')).toEqual(['SUP-1'])
   })
 
-  it('returns the card and announces it when the move cannot be saved', async () => {
+  it('returns the card and says so when the move cannot be saved', async () => {
     const wrapper = await mountBoard({ Open: [card(1, 'Open')] })
     vi.spyOn(ticketsApi, 'update').mockRejectedValue(new ApiError(0, 'Network error'))
 
@@ -131,7 +136,7 @@ describe('TicketBoard', () => {
     await flushPromises()
 
     expect(keys(wrapper, 'Open')).toEqual(['SUP-1'])
-    expect(wrapper.get('p[aria-live="polite"]').text()).toBe("Couldn't move SUP-1. It is back in Open.")
+    expect(useToastStore(pinia).toasts.at(-1)).toMatchObject({ kind: 'error', message: "Couldn't update SUP-1. Your change was undone." })
   })
 
   it('offers to clear the filters when they leave every column empty', async () => {
@@ -148,9 +153,9 @@ describe('TicketBoard', () => {
         ? { items: [card(1, 'Closed'), card(2, 'Closed')], totalCount: 120, page: 1, pageSize: 50 }
         : { items: [], totalCount: 0, page: 1, pageSize: 50 },
     )
-    await useBoardStore().load('SUP', SPRINT, { search: '', priority: [], assignee: null })
+    await useBoardStore(pinia).load('SUP', SPRINT, { search: '', priority: [], assignee: null })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }, { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } }] })
-    const wrapper = mount(TicketBoard, { global: { plugins: [router] } })
+    const wrapper = mount(TicketBoard, { global: { plugins: [pinia, router] } })
     await flushPromises()
 
     expect(column(wrapper, 'Closed').text()).toContain('2 of 120')

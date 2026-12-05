@@ -91,7 +91,7 @@ describe('TicketsView', () => {
 
     const figures = strip.findAll('button').map((b) => b.text())
     expect(figures).toHaveLength(4)
-    expect(figures[0]).toMatch(/^8\s*Unreviewed\s*Open, nobody has replied yet$/)
+    expect(figures[0]).toMatch(/^8\s*Unreviewed\s*Open, untouched since it came in$/)
     expect(figures[1]).toMatch(/^4\s*Past response target\s*First response is late$/)
     expect(figures[2]).toMatch(/^7\s*High priority open/)
     expect(figures[3]).toMatch(/^8\s*Unassigned open/)
@@ -100,14 +100,14 @@ describe('TicketsView', () => {
     expect(wrapper.find('button[aria-label="Unassigned: 8 active, 3 high priority"]').exists()).toBe(true)
   })
 
-  it('a figure sets the view in the URL and selects the matching tab; selecting it again clears it', async () => {
+  it('a figure sets the view in the URL (clearing other filters, so the list matches its count) and selecting it again clears it', async () => {
     const { wrapper, router } = await mountTickets('/projects/SUP/tickets?status=Open&page=2')
     const strip = wrapper.get('section[aria-labelledby="attention-heading"]')
     const overdue = strip.findAll('button').find((b) => b.text().includes('Past response target'))!
 
     await overdue.trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ status: 'Open', view: 'Overdue' })
+    expect(router.currentRoute.value.query).toEqual({ view: 'Overdue' })
     expect(overdue.attributes('aria-pressed')).toBe('true')
     const tab = wrapper.get('[aria-label="Saved views"]').findAll('button').find((b) => b.text().includes('Past response target'))!
     expect(tab.attributes('aria-pressed')).toBe('true')
@@ -115,10 +115,10 @@ describe('TicketsView', () => {
 
     await overdue.trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ status: 'Open' })
+    expect(router.currentRoute.value.query).toEqual({})
   })
 
-  it('a saved-view tab and an assignee quick filter narrow the list, and toggle off', async () => {
+  it('a saved-view tab and an assignee quick filter (open and in progress, as it counts) narrow the list, and toggle off', async () => {
     const { wrapper, router } = await mountTickets()
 
     await button(wrapper, 'Unassigned open 8').trigger('click')
@@ -128,7 +128,7 @@ describe('TicketsView', () => {
     const dana = wrapper.get('button[aria-label="Dana Lee: 5 active, 2 high priority"]')
     await dana.trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ view: 'Unassigned', assignee: 'Dana Lee' })
+    expect(router.currentRoute.value.query).toEqual({ view: 'Unassigned', assignee: 'Dana Lee', status: ['Open', 'InProgress'] })
 
     await dana.trigger('click')
     await flushPromises()

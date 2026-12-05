@@ -57,19 +57,29 @@ const status = computed<StatusChoice>({
   set: (value) => emit('change', { status: value === 'All' || value === 'Several' ? [] : [value] }),
 })
 
-const priorityOptions: SelectOption<TicketPriority | ''>[] = [
+// A shared URL can hold several priorities or types. The select then says so (a choice that can't be
+// picked again), and "Any" is a real change that clears the filter.
+const SEVERAL = 'Several'
+const severalOption = (label: string): SelectOption<typeof SEVERAL> => ({ value: SEVERAL, label, disabled: true })
+
+const priorityOptions = computed<SelectOption<TicketPriority | '' | typeof SEVERAL>[]>(() => [
   { value: '', label: 'Any priority' },
   ...TICKET_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] })),
-]
-const priority = computed<TicketPriority | ''>({
-  get: () => (query.priority.length === 1 ? query.priority[0]! : ''),
-  set: (value) => emit('change', { priority: value ? [value] : [] }),
+  ...(query.priority.length > 1 ? [severalOption('Several priorities')] : []),
+])
+const priority = computed<TicketPriority | '' | typeof SEVERAL>({
+  get: () => (query.priority.length === 1 ? query.priority[0]! : query.priority.length > 1 ? SEVERAL : ''),
+  set: (value) => emit('change', { priority: value && value !== SEVERAL ? [value] : [] }),
 })
 
-const typeOptions: SelectOption<TicketType | ''>[] = [{ value: '', label: 'Any type' }, ...TICKET_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))]
-const type = computed<TicketType | ''>({
-  get: () => (query.type.length === 1 ? query.type[0]! : ''),
-  set: (value) => emit('change', { type: value ? [value] : [] }),
+const typeOptions = computed<SelectOption<TicketType | '' | typeof SEVERAL>[]>(() => [
+  { value: '', label: 'Any type' },
+  ...TICKET_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] })),
+  ...(query.type.length > 1 ? [severalOption('Several types')] : []),
+])
+const type = computed<TicketType | '' | typeof SEVERAL>({
+  get: () => (query.type.length === 1 ? query.type[0]! : query.type.length > 1 ? SEVERAL : ''),
+  set: (value) => emit('change', { type: value && value !== SEVERAL ? [value] : [] }),
 })
 
 const labelChoices = computed<SelectOption<string>[]>(() => {

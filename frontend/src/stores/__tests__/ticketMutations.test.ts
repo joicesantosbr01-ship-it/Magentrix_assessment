@@ -112,7 +112,8 @@ describe('tickets store: deleteTicket with undo', () => {
     expect(del).toHaveBeenCalledWith(2, { keepalive: false })
     expect(store.byId[2]).toBeUndefined()
     expect(store.revision).toBe(1)
-    expect(list).toHaveBeenCalledOnce() // the page refills from the server
+    // The list page refills itself on the revision bump (TicketsView); the store doesn't send a second request.
+    expect(list).not.toHaveBeenCalled()
   })
 
   it('Undo puts the ticket back in its place and never sends DELETE', async () => {
@@ -162,7 +163,7 @@ describe('tickets store: deleteTicket with undo', () => {
 })
 
 describe('tickets store: createTicket', () => {
-  it('stores the new ticket, bumps the revision and reloads the list', async () => {
+  it('stores the new ticket and bumps the revision (the list page reloads on it)', async () => {
     const store = await storeWithList(1)
     const created = makeTicket({ id: 99, title: 'New one' })
     vi.spyOn(ticketsApi, 'create').mockResolvedValue(created)
@@ -181,7 +182,7 @@ describe('tickets store: createTicket', () => {
     expect(result).toEqual({ ok: true, ticket: created })
     expect(store.byId[99]).toEqual(created)
     expect(store.revision).toBe(1)
-    expect(list).toHaveBeenCalledOnce()
+    expect(list).not.toHaveBeenCalled() // the list page reloads on the revision bump
   })
 
   it('returns the server field errors when validation fails', async () => {

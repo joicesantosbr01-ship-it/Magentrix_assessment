@@ -21,11 +21,14 @@ const headClasses = 'px-3 py-2 text-left text-sm font-semibold text-ink-muted wh
 </script>
 
 <template>
-  <!-- Wide table scrolls sideways on small screens; the region is focusable so keyboard users can scroll it. -->
+  <!--
+    Below sm each row is a stacked card (TicketRow), so a phone needs no sideways scrolling. From sm the
+    wide table scrolls sideways when it must; the region is focusable so keyboard users can scroll it.
+  -->
   <div class="relative overflow-x-auto" tabindex="0" role="region" :aria-label="caption">
-    <table :class="['w-full min-w-[1080px] border-collapse', busy && 'opacity-60']" :aria-busy="busy">
+    <table :class="['w-full border-collapse max-sm:block sm:min-w-[1080px]', busy && 'opacity-60']" :aria-busy="busy">
       <caption class="sr-only">{{ caption }}</caption>
-      <thead>
+      <thead class="max-sm:sr-only">
         <tr>
           <th scope="col" :class="[headClasses, 'pl-1']">Key</th>
           <th scope="col" :class="[headClasses, 'pl-0']">Ticket</th>
@@ -39,7 +42,7 @@ const headClasses = 'px-3 py-2 text-left text-sm font-semibold text-ink-muted wh
           <th scope="col" :class="[headClasses, 'pr-1 text-right']"><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="max-sm:block">
         <TicketRow
           v-for="ticket in tickets"
           :key="ticket.id"

@@ -30,6 +30,10 @@ const STYLES: Record<ToastKind, { box: string; icon: 'check' | 'alertCircle' | '
           'pointer-events-auto flex w-full max-w-[440px] items-center gap-3 rounded-(--radius-float) px-4 py-3 shadow-(--shadow-float) sm:w-auto',
           STYLES[toast.kind].box,
         ]"
+        @mouseenter="toasts.pause(toast.id)"
+        @mouseleave="toasts.resume(toast.id)"
+        @focusin="toasts.pause(toast.id)"
+        @focusout="toasts.resume(toast.id)"
       >
         <AppIcon :name="STYLES[toast.kind].icon" :size="18" :stroke-width="2.2" :class="STYLES[toast.kind].iconClass" />
         <span class="flex-1 leading-snug">{{ toast.message }}</span>

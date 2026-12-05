@@ -8,7 +8,7 @@ import { useSprintsStore } from '@/stores/sprints'
 import { useToastStore } from '@/stores/toasts'
 import type { Sprint } from '@/types/project'
 import { addDays, toIsoDay } from '@/utils/sprint'
-import { SPRINT_MESSAGES, validateSprintDates, validateSprintName } from '@/utils/validation'
+import { SPRINT_LIMITS, SPRINT_MESSAGES, sprintDateBounds, validateSprintDates, validateSprintName } from '@/utils/validation'
 
 /**
  * Edits a sprint's name, goal and dates, or starts it (`mode: 'start'`), which also asks for the dates
@@ -45,6 +45,17 @@ watch(sprint, (value) => {
   for (const key of Object.keys(errors) as Field[]) delete errors[key]
 })
 
+// The API's date rules as input limits, so the picker offers only days it accepts (validate() still checks
+// typed ones). Worked out again each time the dialog opens, so "today" is current.
+const bounds = computed(() => (sprint.value ? sprintDateBounds() : { min: '', max: '' }))
+const endBounds = computed(() => {
+  const { min, max } = bounds.value
+  const start = values.startDate
+  if (!start || start < min || start > max) return { min, max }
+  const longest = addDays(start, SPRINT_LIMITS.maxLengthDays)
+  return { min: addDays(start, 1), max: longest < max ? longest : max }
+})
+
 function showErrors(next: Partial<Record<Field, string>>) {
   for (const key of Object.keys(errors) as Field[]) delete errors[key]
   Object.assign(errors, next)
@@ -69,7 +80,12 @@ async function submit() {
   const details = { name: values.name.trim(), goal: values.goal.trim() }
   const dates = { startDate: values.startDate, endDate: values.endDate }
   // Starting saves the name and goal first, so a refused start (e.g. another sprint is active) loses nothing typed.
-  let result = await sprints.update(current.id, mode === 'start' ? details : { ...details, ...(dates.startDate && { startDate: dates.startDate }), ...(dates.endDate && { endDate: dates.endDate }) })
+  // An emptied date field clears that date (the server refuses it for an active sprint and says so on the field).
+  let result = await sprints.update(current.id, mode === 'start' ? details : {
+    ...details,
+    ...(dates.startDate ? { startDate: dates.startDate } : current.startDate && { clearStartDate: true }),
+    ...(dates.endDate ? { endDate: dates.endDate } : current.endDate && { clearEndDate: true }),
+  })
   if (result.ok && mode === 'start') result = await sprints.start(current.id, dates)
   submitting.value = false
 
@@ -94,8 +110,8 @@ async function submit() {
       <BaseInput v-model="values.name" label="Name" :maxlength="60" autocomplete="off" :error="errors.name" />
       <BaseTextarea v-model="values.goal" label="Goal" :rows="2" :maxlength="200" :error="errors.goal" hint="Optional. One sentence on what this sprint should achieve." />
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <BaseInput v-model="values.startDate" label="Start date" type="date" :error="errors.startDate" />
-        <BaseInput v-model="values.endDate" label="End date" type="date" :error="errors.endDate" />
+        <BaseInput v-model="values.startDate" label="Start date" type="date" :min="bounds.min" :max="bounds.max" :error="errors.startDate" />
+        <BaseInput v-model="values.endDate" label="End date" type="date" :min="endBounds.min" :max="endBounds.max" :error="errors.endDate" />
       </div>
       <div class="flex justify-end gap-2 pt-1">
         <BaseButton :disabled="submitting" @click="open = false">Cancel</BaseButton>

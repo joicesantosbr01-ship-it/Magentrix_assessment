@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MESSAGES, hasErrors, validateComment, validateEmail, validateTicket, validateTitle } from '@/utils/validation'
+import { MESSAGES, hasErrors, normalizeLabel, validateComment, validateEmail, validateTicket, validateTitle } from '@/utils/validation'
 
 describe('validation (mirrors the API rules)', () => {
   it.each([
@@ -35,5 +35,19 @@ describe('validation (mirrors the API rules)', () => {
     expect(errors).toEqual({ title: MESSAGES.title, customerName: MESSAGES.customerName, customerEmail: MESSAGES.customerEmail })
     expect(hasErrors(errors)).toBe(true)
     expect(validateTicket({ title: 'Valid title', description: 'x' })).toEqual({})
+  })
+})
+
+describe('normalizeLabel (same ASCII rule as the API)', () => {
+  it.each([
+    ['Mobile App', 'mobile-app'],
+    ['v2', 'v2'],
+    ['x²', null],
+    ['vⅢ', null],
+    ['𝐀b', null],
+    ['İstanbul', null],
+    ['café', null],
+  ])('%j becomes %j', (typed, stored) => {
+    expect(normalizeLabel(typed)).toBe(stored)
   })
 })

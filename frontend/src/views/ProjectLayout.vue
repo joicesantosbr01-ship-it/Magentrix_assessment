@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch, watchEffect } from 'vue'
+import { useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import TicketDrawer from '@/components/ticket-detail/TicketDrawer.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -36,12 +37,34 @@ watch(
   { immediate: true },
 )
 
+// The list may predate a project a colleague created since: look again once before saying it doesn't exist.
+const rechecked = new Set<string>()
+const rechecking = shallowRef(false)
 watch(
-  () => projects.status === 'ready' && !project.value,
-  (missing) => {
-    if (missing) projects.setCurrent(null)
+  () => (projects.status === 'ready' && !project.value ? projectKey.toUpperCase() : null),
+  async (missing) => {
+    if (!missing) return
+    if (!rechecked.has(missing)) {
+      rechecked.add(missing)
+      rechecking.value = true
+      await projects.refresh()
+      rechecking.value = false
+      if (project.value) return
+    }
+    projects.setCurrent(null)
   },
   { immediate: true },
+)
+
+const notFound = computed(() => projects.status === 'ready' && !rechecking.value && !project.value)
+// The router titles the page before it is known that the project doesn't exist ("Board · Support Desk").
+const route = useRoute()
+watchEffect(
+  () => {
+    void route.path // every page under an unknown key is the same not-found page
+    if (notFound.value) document.title = 'Project not found · Support Desk'
+  },
+  { flush: 'post' },
 )
 </script>
 
@@ -55,8 +78,8 @@ watch(
       <BaseButton variant="primary" icon="refresh" @click="projects.load()">Try again</BaseButton>
     </EmptyState>
   </div>
-  <div v-else-if="projects.status === 'ready'">
-    <EmptyState icon="alert" title="Project not found" :message="`There is no project with the key ${projectKey.toUpperCase()}.`">
+  <div v-else-if="notFound">
+    <EmptyState heading-level="h1" icon="alert" title="Project not found" :message="`There is no project with the key ${projectKey.toUpperCase()}.`">
       <RouterLink
         :to="{ name: 'projects' }"
         class="inline-flex h-[38px] items-center rounded-(--radius-control) border-[1.5px] border-brand-300 px-3.5 font-semibold text-brand-900 no-underline hover:bg-brand-100"

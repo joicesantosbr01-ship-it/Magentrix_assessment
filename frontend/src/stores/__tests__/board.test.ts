@@ -69,21 +69,21 @@ describe('board store: loading', () => {
   })
 
   it('adds the next page to a column that has more', async () => {
-    const page1 = Array.from({ length: 2 }, (_, i) => sprintTicket(i + 1, 'Open'))
+    const page1 = Array.from({ length: 50 }, (_, i) => sprintTicket(i + 1, 'Open'))
     vi.spyOn(ticketsApi, 'list').mockImplementation(async (query) =>
       query.status![0] !== 'Open'
         ? { items: [], totalCount: 0, page: 1, pageSize: 50 }
         : query.page === 2
-          ? { items: [sprintTicket(3, 'Open')], totalCount: 3, page: 2, pageSize: 50 }
-          : { items: page1, totalCount: 3, page: 1, pageSize: 50 },
+          ? { items: [sprintTicket(51, 'Open')], totalCount: 51, page: 2, pageSize: 50 }
+          : { items: page1, totalCount: 51, page: 1, pageSize: 50 },
     )
     const board = useBoardStore()
     await board.load('SUP', SPRINT, NO_FILTERS)
 
     await board.loadMore('Open')
 
-    expect(board.columns.Open.ids).toEqual([1, 2, 3])
-    expect(board.columns.Open.total).toBe(3)
+    expect(board.columns.Open.ids).toEqual([...page1.map((t) => t.id), 51])
+    expect(board.columns.Open.total).toBe(51)
   })
 })
 

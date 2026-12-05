@@ -16,5 +16,15 @@ export const sprintsApi = {
   complete: (id: number, moveOpenToSprintId: number | null) =>
     http.post<CompleteSprintResult>(`/sprints/${id}/complete`, moveOpenToSprintId ? { moveOpenToSprintId } : {}),
   delete: (id: number) => http.delete(`/sprints/${id}`),
-  burndown: (id: number, options?: RequestOptions) => http.get<SprintBurndown>(`/sprints/${id}/burndown`, options),
+  /** Days are counted in the browser's time zone, so "today" on the chart is the viewer's today. */
+  burndown: (id: number, options?: RequestOptions) =>
+    http.get<SprintBurndown>(`/sprints/${id}/burndown?tz=${encodeURIComponent(browserTimeZone())}`, options),
+}
+
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
 }

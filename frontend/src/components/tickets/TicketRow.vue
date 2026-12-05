@@ -28,14 +28,16 @@ defineSlots<{ status?(props: { ticket: Ticket }): unknown }>()
 const ticketLink = useTicketLink()
 
 const actionClasses = 'flex size-8 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-lane hover:text-brand-900'
+/** Below sm the row is a card: key and title on top, then the facts that matter, then the actions. */
+const cell = 'px-3 py-2.5 max-sm:p-0'
 </script>
 
 <template>
-  <tr class="border-t border-line align-middle hover:bg-lane/60">
-    <td class="py-2.5 pr-3 pl-1">
+  <tr class="border-t border-line align-middle hover:bg-lane/60 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-1 max-sm:py-3">
+    <td class="py-2.5 pr-3 pl-1 max-sm:p-0">
       <TicketStub :ticket-key="ticket.key" :priority="ticket.priority" size="row" />
     </td>
-    <td class="max-w-[26rem] py-2.5 pr-3">
+    <td class="max-w-[26rem] py-2.5 pr-3 max-sm:max-w-none max-sm:min-w-0 max-sm:flex-1 max-sm:basis-48 max-sm:p-0">
       <div class="flex min-w-0 flex-col gap-0.5">
         <RouterLink
           :to="ticketLink(ticket)"
@@ -53,25 +55,26 @@ const actionClasses = 'flex size-8 items-center justify-center rounded-(--radius
         </span>
       </div>
     </td>
-    <td class="px-3 py-2.5">
+    <td :class="cell">
       <slot name="status" :ticket="ticket">
         <StatusBadge :status="ticket.status" />
       </slot>
     </td>
-    <td class="px-3 py-2.5"><PriorityIndicator :priority="ticket.priority" /></td>
-    <td class="px-3 py-2.5"><AssigneeChip :name="ticket.assignee" /></td>
-    <td class="px-3 py-2.5 text-sm whitespace-nowrap text-ink-soft">
+    <td :class="cell"><PriorityIndicator :priority="ticket.priority" /></td>
+    <td :class="cell"><AssigneeChip :name="ticket.assignee" /></td>
+    <td class="px-3 py-2.5 text-sm whitespace-nowrap text-ink-soft max-sm:hidden">
       <template v-if="ticket.sprintName">{{ ticket.sprintName }}</template>
       <span v-else class="text-ink-faint">Backlog</span>
     </td>
-    <td class="px-3 py-2.5"><ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" /></td>
-    <td class="px-3 py-2.5 text-sm whitespace-nowrap text-ink-soft">
+    <td :class="cell"><ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" /></td>
+    <td class="px-3 py-2.5 text-sm whitespace-nowrap text-ink-soft max-sm:hidden">
       <time :datetime="ticket.createdAt" :title="formatDateTime(ticket.createdAt)">{{ formatDate(ticket.createdAt, now) }}</time>
     </td>
-    <td class="px-3 py-2.5 text-sm whitespace-nowrap text-ink-soft">
+    <td :class="[cell, 'text-sm whitespace-nowrap text-ink-soft']">
+      <span class="sm:hidden">Updated </span>
       <time :datetime="ticket.updatedAt" :title="formatDateTime(ticket.updatedAt)">{{ formatRelative(ticket.updatedAt, now) }}</time>
     </td>
-    <td class="py-2.5 pr-1 pl-3">
+    <td class="py-2.5 pr-1 pl-3 max-sm:ml-auto max-sm:p-0">
       <div class="flex items-center justify-end gap-0.5">
         <button
           v-if="canAddToSprint"

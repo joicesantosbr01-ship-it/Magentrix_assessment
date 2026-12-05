@@ -5,6 +5,7 @@ import { ticketsApi } from '@/api/tickets'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import { useNow } from '@/composables/useNow'
 import { toApiError, useTicketsStore } from '@/stores/tickets'
 import { useToastStore } from '@/stores/toasts'
 import type { Attachment } from '@/types/ticket'
@@ -23,6 +24,7 @@ const emit = defineEmits<{ changed: [] }>()
 const tickets = useTicketsStore()
 const toasts = useToastStore()
 const headingId = useId()
+const now = useNow()
 const picker = useTemplateRef<HTMLInputElement>('picker')
 
 const files = ref<Attachment[]>([])
@@ -54,9 +56,9 @@ watch(() => ticketId, load, { immediate: true })
 onScopeDispose(() => controller?.abort())
 
 /** The ticket's file count (cards and rows show it) and the timeline changed. */
-function afterChange() {
-  void tickets.fetchTicket(ticketId).catch(() => {})
-  emit('changed')
+function afterChange(target: number) {
+  void tickets.fetchTicket(target).catch(() => {})
+  if (target === ticketId) emit('changed')
 }
 
 async function add(list: FileList | File[] | null | undefined) {
@@ -92,7 +94,7 @@ async function add(list: FileList | File[] | null | undefined) {
 
   if (added > 0) {
     toasts.success(added === 1 ? 'File attached' : `${added} files attached`)
-    afterChange()
+    afterChange(target)
   }
 }
 
@@ -128,7 +130,7 @@ async function confirmRemove() {
     files.value = files.value.filter((f) => f.id !== target.id)
     removing.value = null
     toasts.success(`${target.fileName} removed`)
-    afterChange()
+    afterChange(target.ticketId)
   } catch (e) {
     const err = toApiError(e)
     if (err.isNotFound) {
@@ -200,7 +202,7 @@ const removeOpen = computed({
             >
               {{ file.fileName }}
             </a>
-            <span class="truncate text-sm text-ink-muted">{{ formatFileSize(file.size) }} · {{ file.uploadedBy }}, {{ formatRelative(file.createdAt) }}</span>
+            <span class="truncate text-sm text-ink-muted">{{ formatFileSize(file.size) }} · {{ file.uploadedBy }}, {{ formatRelative(file.createdAt, now) }}</span>
           </span>
           <button
             type="button"

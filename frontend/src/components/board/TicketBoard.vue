@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 import BoardColumn from './BoardColumn.vue'
 import DeleteTicketDialog from '@/components/tickets/DeleteTicketDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -8,12 +8,11 @@ import { useDragAutoScroll, useTicketDropMonitor } from '@/composables/useTicket
 import { useBoardStore } from '@/stores/board'
 import { useTicketsStore } from '@/stores/tickets'
 import { TICKET_STATUSES, type Ticket, type TicketStatus } from '@/types/ticket'
-import { STATUS_LABELS } from '@/utils/labels'
 
 /**
  * The four status columns of the active sprint. Every way of moving a ticket (drop, "Move to",
  * Shift+arrow) ends in the same store call; this component adds what the manager perceives:
- * the settle animation, the announcement for screen readers and keeping focus on the moved card.
+ * the settle animation and keeping focus on the moved card. The result is announced by the toast.
  */
 const { filtersActive = false } = defineProps<{ filtersActive?: boolean }>()
 const emit = defineEmits<{ clearFilters: [] }>()
@@ -22,7 +21,6 @@ const board = useBoardStore()
 const tickets = useTicketsStore()
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
-const announcement = shallowRef('')
 const settlingId = shallowRef<number | null>(null)
 const deleting = shallowRef<Ticket | null>(null)
 let settleTimer: ReturnType<typeof setTimeout> | undefined
@@ -46,11 +44,7 @@ async function move(ticket: Ticket, to: TicketStatus, index?: number, keepFocus 
   if (keepFocus) void focusCard(ticket.id)
 
   const result = await pending
-  if (from === to) return
-  announcement.value = result.ok
-    ? `${ticket.key} moved to ${STATUS_LABELS[to]}`
-    : `Couldn't move ${ticket.key}. It is back in ${STATUS_LABELS[from]}.`
-  if (keepFocus && !result.ok) void focusCard(ticket.id)
+  if (from !== to && keepFocus && !result.ok) void focusCard(ticket.id)
 }
 
 function step(ticket: Ticket, direction: 1 | -1) {
@@ -63,12 +57,17 @@ useTicketDropMonitor((ticketId, target, index) => {
   if (ticket && target.kind === 'status') void move(ticket, target.status, index)
 })
 useDragAutoScroll(scroller)
+
+// Only a board that loaded can say nothing matches; a failed column shows its own error and Try again.
+const noMatches = computed(
+  () => filtersActive && board.totalCards === 0 && TICKET_STATUSES.every((s) => board.columns[s].status === 'ready'),
+)
 </script>
 
 <template>
   <div>
     <EmptyState
-      v-if="board.loaded && board.totalCards === 0 && filtersActive"
+      v-if="noMatches"
       icon="search"
       title="No tickets match these filters"
       message="Try a different search or fewer filters."
@@ -99,7 +98,6 @@ useDragAutoScroll(scroller)
       />
     </div>
 
-    <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
     <DeleteTicketDialog v-model:ticket="deleting" @confirm="tickets.deleteTicket($event.id)" />
   </div>
 </template>
