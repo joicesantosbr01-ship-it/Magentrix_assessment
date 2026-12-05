@@ -22,11 +22,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
     // The in-memory database lives as long as this connection stays open.
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection = new("Data Source=:memory:;Foreign Keys=True");
 
     public FakeTimeProvider Clock { get; } = new(Start);
 

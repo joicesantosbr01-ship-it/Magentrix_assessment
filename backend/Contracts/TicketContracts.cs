@@ -1,0 +1,104 @@
+using System.ComponentModel.DataAnnotations;
+using SupportDashboard.Api.Domain;
+using SupportDashboard.Api.Services;
+
+namespace SupportDashboard.Api.Contracts;
+
+public sealed record TicketResponse(
+    int Id,
+    string Title,
+    string Description,
+    TicketStatus Status,
+    TicketPriority Priority,
+    string CustomerName,
+    string CustomerEmail,
+    string? Assignee,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    DateTime ResponseDueAt,
+    DateTime? FirstResponseAt,
+    ResponseState ResponseState,
+    string ResponseLabel,
+    bool IsUnreviewed,
+    int Version);
+
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
+
+/// <summary>Shared limits, so the API, its validation messages and the frontend agree.</summary>
+public static class TicketRules
+{
+    public const int TitleMin = 3;
+    public const int TitleMax = 120;
+    public const int DescriptionMax = 5000;
+    public const int CustomerNameMax = 100;
+    public const int EmailMax = 254;
+    public const int AssigneeMax = 100;
+
+    /// <summary>Requires a dot in the domain part: "jon@studiomoss" is rejected, unlike [EmailAddress].</summary>
+    public const string EmailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
+
+    public const string TitleMessage = "Title is required (3–120 characters).";
+    public const string DescriptionMessage = "Description is required (up to 5000 characters).";
+    public const string CustomerNameMessage = "Customer name is required (up to 100 characters).";
+    public const string EmailMessage = "Enter a valid email address.";
+}
+
+public sealed class CreateTicketRequest
+{
+    [Required(ErrorMessage = TicketRules.TitleMessage)]
+    [StringLength(TicketRules.TitleMax, MinimumLength = TicketRules.TitleMin, ErrorMessage = TicketRules.TitleMessage)]
+    public string? Title { get; init; }
+
+    [Required(ErrorMessage = TicketRules.DescriptionMessage)]
+    [StringLength(TicketRules.DescriptionMax, ErrorMessage = TicketRules.DescriptionMessage)]
+    public string? Description { get; init; }
+
+    [Required(ErrorMessage = TicketRules.CustomerNameMessage)]
+    [StringLength(TicketRules.CustomerNameMax, ErrorMessage = TicketRules.CustomerNameMessage)]
+    public string? CustomerName { get; init; }
+
+    [Required(ErrorMessage = TicketRules.EmailMessage)]
+    [StringLength(TicketRules.EmailMax, ErrorMessage = TicketRules.EmailMessage)]
+    [RegularExpression(TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
+    public string? CustomerEmail { get; init; }
+
+    [Required(ErrorMessage = "Priority is required.")]
+    [EnumDataType(typeof(TicketPriority))]
+    public TicketPriority? Priority { get; init; }
+
+    /// <summary>Optional; must be a member of the support team when given.</summary>
+    [StringLength(TicketRules.AssigneeMax)]
+    public string? Assignee { get; init; }
+}
+
+/// <summary>
+/// Partial update: a null property means "leave unchanged". To unassign, send an empty string for Assignee.
+/// Version is the version the client last saw; a mismatch is rejected with 409.
+/// </summary>
+public sealed class UpdateTicketRequest
+{
+    [StringLength(TicketRules.TitleMax, MinimumLength = TicketRules.TitleMin, ErrorMessage = TicketRules.TitleMessage)]
+    public string? Title { get; init; }
+
+    [StringLength(TicketRules.DescriptionMax, ErrorMessage = TicketRules.DescriptionMessage)]
+    public string? Description { get; init; }
+
+    [EnumDataType(typeof(TicketStatus))]
+    public TicketStatus? Status { get; init; }
+
+    [EnumDataType(typeof(TicketPriority))]
+    public TicketPriority? Priority { get; init; }
+
+    [StringLength(TicketRules.AssigneeMax)]
+    public string? Assignee { get; init; }
+
+    [StringLength(TicketRules.CustomerNameMax, ErrorMessage = TicketRules.CustomerNameMessage)]
+    public string? CustomerName { get; init; }
+
+    [StringLength(TicketRules.EmailMax, ErrorMessage = TicketRules.EmailMessage)]
+    [RegularExpression(TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
+    public string? CustomerEmail { get; init; }
+
+    [Required(ErrorMessage = "Version is required.")]
+    public int? Version { get; init; }
+}

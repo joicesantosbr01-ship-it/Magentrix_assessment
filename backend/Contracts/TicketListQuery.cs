@@ -1,0 +1,80 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc;
+using SupportDashboard.Api.Domain;
+
+namespace SupportDashboard.Api.Contracts;
+
+/// <summary>Saved views from the dashboard tiles and sidebar.</summary>
+public enum TicketView
+{
+    /// <summary>Open, with no comments and no changes since creation.</summary>
+    Unreviewed,
+    /// <summary>No first response and past the response target.</summary>
+    Overdue,
+    /// <summary>High priority and Open or In Progress.</summary>
+    High,
+    /// <summary>No assignee and Open or In Progress.</summary>
+    Unassigned,
+}
+
+public enum TicketSort
+{
+    Urgency,
+    Created,
+    Updated,
+    Priority,
+    Status,
+}
+
+public enum SortDirection
+{
+    Asc,
+    Desc,
+}
+
+/// <summary>
+/// Query string for GET /api/tickets. Repeat status or priority to match any of several values:
+/// <c>?status=Open&amp;status=InProgress</c>. Use <c>assignee=none</c> for unassigned tickets.
+/// </summary>
+public sealed class TicketListQuery
+{
+    public const string Unassigned = "none";
+
+    [FromQuery(Name = "status")]
+    public List<TicketStatus> Status { get; init; } = [];
+
+    [FromQuery(Name = "priority")]
+    public List<TicketPriority> Priority { get; init; } = [];
+
+    [FromQuery(Name = "assignee")]
+    [StringLength(100)]
+    public string? Assignee { get; init; }
+
+    [FromQuery(Name = "view")]
+    public TicketView? View { get; init; }
+
+    [FromQuery(Name = "search")]
+    [StringLength(200, ErrorMessage = "Search text can be at most 200 characters.")]
+    public string? Search { get; init; }
+
+    [FromQuery(Name = "sortBy")]
+    public TicketSort SortBy { get; init; } = TicketSort.Urgency;
+
+    /// <summary>When omitted: most urgent, newest, highest priority, or earliest in the workflow first.</summary>
+    [FromQuery(Name = "sortDir")]
+    public SortDirection? SortDir { get; init; }
+
+    [FromQuery(Name = "page")]
+    [Range(1, 100_000, ErrorMessage = "Page must be 1 or more.")]
+    public int Page { get; init; } = 1;
+
+    [FromQuery(Name = "pageSize")]
+    [Range(1, 100, ErrorMessage = "Page size must be between 1 and 100.")]
+    public int PageSize { get; init; } = 25;
+
+    public SortDirection EffectiveSortDir => SortDir ?? SortBy switch
+    {
+        TicketSort.Created or TicketSort.Updated or TicketSort.Priority => SortDirection.Desc,
+        _ => SortDirection.Asc,
+    };
+}

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SupportDashboard.Api.Data;
 using SupportDashboard.Api.Errors;
 using SupportDashboard.Api.Infrastructure;
+using SupportDashboard.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,7 +13,7 @@ const string DevCorsPolicy = "DevCors";
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
     });
 
 builder.Services.AddOpenApi();
@@ -24,6 +25,8 @@ builder.Services.AddDbContext<SupportDbContext>(options =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUser, MockCurrentUser>();
+builder.Services.AddScoped<ActivityRecorder>();
+builder.Services.AddScoped<ITicketService, TicketService>();
 
 builder.Services.AddCors(options =>
 {

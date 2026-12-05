@@ -13,12 +13,12 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 2. Ticket create, read, update, delete
 
-- [ ] 2.1 Add `Contracts/` records: TicketResponse (including derived response fields), CreateTicketRequest, UpdateTicketRequest (nullable fields + required version), PagedResult; add validation attributes for title 3–120, description 1–5000, customer name, email, enum values; verify invalid payloads produce 400 in tests (2.6)
-- [ ] 2.2 Implement `ITicketService.CreateAsync` / `GetAsync` (new tickets Open, timestamps now, ResponseDueAt from priority) and `TicketsController` POST (201 + Location) and GET by id (200/404)
-- [ ] 2.3 Implement `UpdateAsync` as a partial update: only non-null fields change, `""` clears assignee, UpdatedAt set, Version incremented, ResponseDueAt recalculated on priority change; PATCH endpoint returns 200
-- [ ] 2.4 Implement version checking: mismatched version and `DbUpdateConcurrencyException` both become 409 with a clear problem details title
-- [ ] 2.5 Implement `DeleteAsync` + DELETE endpoint (204/404), removing comments and events by cascade
-- [ ] 2.6 Write service and HTTP tests for every ticket-management scenario (create 201 + Location, validation 400 with per-field errors, 404s, partial update, version bump, 409 on stale version, delete 204 and cascade); verify `dotnet test` passes
+- [x] 2.1 Add `Contracts/` records: TicketResponse (including derived response fields), CreateTicketRequest, UpdateTicketRequest (nullable fields + required version), PagedResult; add validation attributes for title 3–120, description 1–5000, customer name, email, enum values; verify invalid payloads produce 400 in tests (2.6)
+- [x] 2.2 Implement `ITicketService.CreateAsync` / `GetAsync` (new tickets Open, timestamps now, ResponseDueAt from priority) and `TicketsController` POST (201 + Location) and GET by id (200/404)
+- [x] 2.3 Implement `UpdateAsync` as a partial update: only non-null fields change, `""` clears assignee, UpdatedAt set, Version incremented, ResponseDueAt recalculated on priority change; PATCH endpoint returns 200
+- [x] 2.4 Implement version checking: mismatched version and `DbUpdateConcurrencyException` both become 409 with a clear problem details title
+- [x] 2.5 Implement `DeleteAsync` + DELETE endpoint (204/404), removing comments and events by cascade
+- [x] 2.6 Write service and HTTP tests for every ticket-management scenario (create 201 + Location, validation 400 with per-field errors, 404s, partial update, version bump, 409 on stale version, delete 204 and cascade); verify `dotnet test` passes
 
 ## 3. Response targets
 
