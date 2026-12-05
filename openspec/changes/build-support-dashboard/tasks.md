@@ -98,8 +98,8 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 14. Documentation and final integration check
 
-- [ ] 14.1 Rewrite README.md: overview, tech stack, prerequisites (.NET 10 SDK, Node 20+), setup and run, how to reset the seed data, project structure, API table, assumptions (mocked user, response targets, unreviewed definition, wall-clock hours), design decisions with alternatives, extras and why, what I'd improve with more time (auth, soft delete, real-time updates, migrations, full-text search, CI, Docker); verify the setup steps work from a fresh clone
-- [ ] 14.2 Walk through every spec scenario in all six specs against the running app and API, and record any deviation as a fix or a README note; verify `openspec validate build-support-dashboard` passes
+- [x] 14.1 Rewrite README.md: overview, tech stack, prerequisites (.NET 10 SDK, Node 20+), setup and run, how to reset the seed data, project structure, API table, assumptions (mocked user, response targets, unreviewed definition, wall-clock hours), design decisions with alternatives, extras and why, what I'd improve with more time (auth, soft delete, real-time updates, migrations, full-text search, CI, Docker); verify the setup steps work from a fresh clone
+- [x] 14.2 Walk through every spec scenario in all six specs against the running app and API, and record any deviation as a fix or a README note; verify `openspec validate build-support-dashboard` passes
 
 ## Workflow follow-up
 
