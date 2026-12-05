@@ -92,9 +92,9 @@ Each group ends in a working app with green tests and is committed on its own, s
 
 ## 13. Polish and accessibility
 
-- [ ] 13.1 Keyboard pass: every action reachable by Tab, visible focus rings in brand colour, dialogs trap focus and return it; verify by completing filter, inline status change, comment and delete with the keyboard only
-- [ ] 13.2 Responsive pass at 375 px, 768 px and 1440 px: sidebar stacks, toolbar wraps, table scrolls inside its card; verify no horizontal page scroll at 375 px
-- [ ] 13.3 Run `vue-tsc` (via `npm run build`), `npm test` and `dotnet test`; fix all type errors and warnings introduced by this change
+- [x] 13.1 Keyboard pass: every action reachable by Tab, visible focus rings in brand colour, dialogs trap focus and return it; verify by completing filter, inline status change, comment and delete with the keyboard only
+- [x] 13.2 Responsive pass at 375 px, 768 px and 1440 px: sidebar stacks, toolbar wraps, table scrolls inside its card; verify no horizontal page scroll at 375 px
+- [x] 13.3 Run `vue-tsc` (via `npm run build`), `npm test` and `dotnet test`; fix all type errors and warnings introduced by this change
 
 ## 14. Documentation and final integration check
 

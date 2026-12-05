@@ -27,7 +27,7 @@ const tiles = computed(() =>
 <template>
   <section aria-labelledby="attention-heading">
     <h2 id="attention-heading" class="sr-only">Needs attention</h2>
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <KpiTile
         v-for="tile in tiles"
         :key="tile.view"

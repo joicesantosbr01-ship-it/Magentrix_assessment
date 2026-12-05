@@ -9,7 +9,7 @@ const route = useRoute()
 
 <template>
   <aside
-    class="flex flex-col gap-6 bg-brand-950 px-4 py-4 text-brand-200 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:gap-7 md:overflow-y-auto md:py-6"
+    class="flex flex-col gap-3 bg-brand-950 px-4 py-4 text-brand-200 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:gap-7 md:overflow-y-auto md:py-6"
   >
     <div class="flex items-center justify-between gap-3">
       <RouterLink to="/" class="flex items-center gap-2.5 rounded-lg px-2 text-white no-underline">
@@ -27,10 +27,12 @@ const route = useRoute()
       </span>
     </div>
 
-    <nav aria-label="Main" class="flex flex-col gap-1">
+    <!-- Below md the links form one horizontally scrolling row so content starts near the top. -->
+    <div class="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-7 md:overflow-visible md:p-0">
+    <nav aria-label="Main" class="flex shrink-0 gap-1 md:flex-col">
       <RouterLink
         to="/"
-        class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-brand-200 no-underline hover:bg-brand-nav-hover"
+        class="flex items-center gap-2.5 rounded-lg px-3 py-2.5 whitespace-nowrap text-brand-200 no-underline hover:bg-brand-nav-hover"
         :class="{ 'bg-brand-nav font-semibold !text-white': route.path === '/' && !route.query.view }"
         :aria-current="route.path === '/' && !route.query.view ? 'page' : undefined"
         active-class=""
@@ -42,6 +44,7 @@ const route = useRoute()
     </nav>
 
     <SavedViews />
+    </div>
 
     <div class="mt-auto hidden items-center gap-2.5 border-t border-brand-nav pt-4 md:flex">
       <span class="flex size-[34px] items-center justify-center rounded-full bg-brand-300 text-[13px] font-bold text-[#2e1065]">

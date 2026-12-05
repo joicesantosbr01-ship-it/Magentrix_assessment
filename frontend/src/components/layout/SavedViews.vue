@@ -28,15 +28,15 @@ const items = computed(() =>
 </script>
 
 <template>
-  <nav aria-labelledby="saved-views-heading" class="flex flex-col gap-1">
-    <h2 id="saved-views-heading" class="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-brand-400 uppercase">Saved views</h2>
+  <nav aria-labelledby="saved-views-heading" class="flex shrink-0 gap-1 md:flex-col">
+    <h2 id="saved-views-heading" class="sr-only px-3 pb-1 text-[11px] md:not-sr-only font-semibold tracking-[0.08em] text-brand-400 uppercase">Saved views</h2>
     <RouterLink
       v-for="item in items"
       :key="item.view"
       :to="{ path: '/', query: { view: item.view } }"
       :aria-current="item.active ? 'page' : undefined"
       :class="[
-        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] no-underline transition-colors',
+        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] whitespace-nowrap no-underline transition-colors',
         item.active ? 'bg-brand-nav font-semibold text-white' : 'text-brand-200 hover:bg-brand-nav-hover',
       ]"
     >
