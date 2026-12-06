@@ -48,7 +48,6 @@ On the frontend, one Pinia store caches tickets by id. The board, backlog, list 
 backend/          Controllers, Services, Contracts, Domain, Data (DbContext and seed), Errors
 backend.Tests/    API tests against an in-memory SQLite database
 frontend/src/     api, stores, composables, components, views, utils
-openspec/         specs, plus the proposal, design and task list of each change
 docs/             screenshots and the reference notes
 ```
 
@@ -101,7 +100,6 @@ npm run build               # type-checks with vue-tsc, then builds
 | Drag and drop | Atlassian Pragmatic drag and drop |
 | Backend tests | xUnit, WebApplicationFactory, FakeTimeProvider |
 | Frontend tests | Vitest 3, Vue Test Utils, jsdom |
-| Planning | OpenSpec |
 
 ## Ideas beyond the brief
 
@@ -183,7 +181,3 @@ The ticket history already stores every status change with its time and actor, s
 - The schema is created with `EnsureCreated`, so a schema change means deleting the local database.
 
 The complete list is in [docs/reference.md](docs/reference.md#assumptions).
-
-## How it was planned
-
-I planned the work with [OpenSpec](openspec/) in two changes, each with a proposal, specs with scenarios, a design document and a task list. [`build-support-dashboard`](openspec/changes/archive/2026-12-05-build-support-dashboard/) covers the ticket API, the list and the ticket page. [`redesign-board-and-ticket-stock`](openspec/changes/redesign-board-and-ticket-stock/) adds projects, sprints, the board and the visual design. The specs in [`openspec/specs/`](openspec/specs/) are also the acceptance checklist.
