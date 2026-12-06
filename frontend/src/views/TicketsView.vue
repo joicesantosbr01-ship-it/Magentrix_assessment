@@ -16,6 +16,7 @@ import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import { toSearchParams } from '@/api/tickets'
 import { DEFAULT_LIST_QUERY, useListQuery } from '@/composables/useListQuery'
 import { useNow } from '@/composables/useNow'
+import { useCustomersStore } from '@/stores/customers'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useLabelsStore } from '@/stores/labels'
 import { useProjectsStore } from '@/stores/projects'
@@ -33,13 +34,18 @@ const sprints = useSprintsStore()
 const team = useTeamStore()
 const list = useListQuery()
 const labels = useLabelsStore()
+const customers = useCustomersStore()
 void team.load()
 dashboard.ensureLoaded()
 
 const project = computed(() => projects.current)
 watch(
   () => project.value?.key,
-  (key) => key && void labels.load(key),
+  (key) => {
+    if (!key) return
+    void labels.load(key)
+    void customers.load(key)
+  },
   { immediate: true },
 )
 const query = computed(() => ({ ...list.query.value, project: project.value?.key ?? null }))
@@ -222,6 +228,7 @@ const errorMessage = computed(() =>
         :filters-active="list.filtersActive.value"
         :sprint-options="sprintOptions"
         :label-options="project ? labels.forProject(project.key) : []"
+        :customer-options="project ? customers.forProject(project.key) : []"
         @search="list.setSearch"
         @change="list.update"
         @clear="list.clearAll"

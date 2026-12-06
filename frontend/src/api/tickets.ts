@@ -19,6 +19,7 @@ export function toSearchParams(query: Partial<TicketListQuery>): URLSearchParams
   query.priority?.forEach((p) => params.append('priority', p))
   query.type?.forEach((t) => params.append('type', t))
   if (query.label) params.set('label', query.label)
+  if (query.customer?.trim()) params.set('customer', query.customer.trim())
   if (query.assignee) params.set('assignee', query.assignee)
   if (query.view) params.set('view', query.view)
   if (query.search?.trim()) params.set('search', query.search.trim())

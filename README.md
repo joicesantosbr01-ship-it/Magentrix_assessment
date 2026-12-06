@@ -29,9 +29,9 @@ Open http://localhost:5173. On first start the API creates `backend/supportdesk.
 ### Tests and checks
 
 ```bash
-dotnet test                 # from the repo root: 226 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
+dotnet test                 # from the repo root: 239 API tests (xUnit + WebApplicationFactory, in-memory SQLite)
 cd frontend
-npm test                    # 281 unit/component tests (Vitest + Vue Test Utils)
+npm test                    # 329 unit/component tests (Vitest + Vue Test Utils)
 npm run build               # type-checks with vue-tsc, then builds
 ```
 
@@ -43,7 +43,7 @@ npm run build               # type-checks with vue-tsc, then builds
 |---|---|
 | Create, view, update, delete tickets | **New ticket** dialog; ticket panel (edit title, description and customer; change status, priority, assignee, sprint); delete from the list, the board or the ticket page |
 | List with sorting by created date, priority, status | **Tickets** page of a project. Sort menu: most urgent, newest/oldest, recently updated, priority, status |
-| Filter by status, priority, text search | Status chips, priority and sprint menus, assignee quick filters, search box (title, description, customer name and email) |
+| Filter by status, priority, text search | Status chips; priority, type, label, sprint and customer menus; assignee quick filters; search box (title, description, customer name and email) |
 | Ticket detail with comments and history | Activity timeline with All / Comments / Changes tabs and a comment box |
 | Delete with confirmation | Confirmation dialog that names the ticket, then 5 seconds to Undo (the countdown pauses while the pointer or focus is on the message) |
 | Updates show immediately | Changes apply instantly and are reconciled with the server; failures roll back with a message |
@@ -62,7 +62,7 @@ The **Backlog** page lists the running sprint, the planned sprints and the backl
 - **Start sprint** asks for the dates (today and two weeks from today by default). It is unavailable, with the reason shown, while the sprint is empty or another sprint is running.
 - **Complete sprint** shows how many tickets are done and asks where the rest go: the backlog or a planned sprint. Done tickets stay in the sprint.
 - Completed sprints are listed, collapsed, with done/total.
-- **Type and labels:** every ticket is a Question, Bug, Request or Incident, and can carry up to five labels ("payments", "mobile"). Both are set when creating a ticket or from its details, show on cards and rows, and are recorded in the history. The label box suggests the labels the project already uses. The Tickets page filters by type and by label.
+- **Type and labels:** every ticket is a Question, Bug, Request or Incident, and can carry up to five labels ("payments", "mobile"). Both are set when creating a ticket or from its details, show on cards and rows, and are recorded in the history. The label box suggests the labels the project already uses. The Tickets page filters by type, by label and by customer.
 - **Attachments:** a ticket can hold up to 10 files of up to 5 MB each (images, PDF, text, CSV, JSON, Word, Excel, ZIP). Add them with **Add files** or by dropping them on the ticket; images show a preview, every file downloads from its name, and removing one asks first. Cards and rows show a paperclip with the count, and adding or removing a file is in the ticket's history.
 - **Story points:** a ticket can be estimated (the menus offer 1, 2, 3, 5, 8, 13 or 21 points; the API accepts any whole number from 1 to 100) when it is created or from its details. The estimate shows on cards and rows, each sprint adds up its points, and every change of estimate is in the ticket's history.
 - **Sprint progress:** the board has a burndown chart of the running sprint: points (or tickets) left at the end of each day against the even pace to zero, with a one-line summary such as "8 points behind the even pace". It updates when a ticket is moved, estimated or resolved.
@@ -113,6 +113,7 @@ All endpoints are under `/api`. Errors are `application/problem+json`; validatio
 | DELETE | `/tickets/{id}/attachments/{fileId}` | 204 | 404 |
 | GET | `/tickets/{id}/activity` | 200 changes and comments merged | 404 |
 | GET | `/projects/{key}/labels` | 200 labels the project's tickets use | 404 |
+| GET | `/projects/{key}/customers` | 200 customers on the project's tickets, one per email ignoring case (name from their newest ticket, ticket and active counts), sorted by name | 404 |
 | GET | `/sprints/{id}/burndown?tz=Europe/Berlin` | 200 points and tickets left per day, with days counted in the given time zone (UTC if missing or unknown) | 404, 409 sprint not started |
 | GET | `/dashboard/summary?project=KEY` | 200 counts and workload | 400 missing or unknown project |
 | GET | `/team` | 200 assignable team members | |
@@ -127,6 +128,7 @@ All endpoints are under `/api`. Errors are `application/problem+json`; validatio
 | `status`, `priority`, `type` | Repeatable, e.g. `?status=Open&status=InProgress`. Names only, any letter case; numbers and comma lists are 400 |
 | `label` | One label; only tickets that carry it |
 | `assignee` | A team member's name, or `none` |
+| `customer` | One customer email, matched exactly ignoring letter case, up to 254 characters (send `+` as `%2B`; the app reads a `+` typed unencoded in its address bar as `+`) |
 | `view` | `Unreviewed`, `Overdue`, `High` or `Unassigned` |
 | `search` | Text, up to 200 characters |
 | `sortBy` | `Urgency` (default), `Created`, `Updated`, `Priority` or `Status` |
@@ -201,7 +203,7 @@ The first version looked like any generated dashboard: a dark sidebar, four iden
 
 - Every action works from the keyboard, including moving tickets (WCAG 2.5.7: every drag has a non-drag alternative). Focus rings are visible and there is a skip link.
 - Menus that save (status, the ticket's fields, Move to) don't save on every arrow key: a keyboard choice is saved with Enter or when focus leaves, and Escape puts the old value back. Focus stays on the control after saving.
-- Closing the ticket panel (Escape, the backdrop or Close) asks first when there are unsaved edits; unsent comments are kept per ticket while the app is open.
+- Leaving a ticket with unsaved edits asks first: closing the panel (Escape, the backdrop or Close), a link inside the ticket, Back or Forward, or leaving the ticket page. Unsent comments are kept per ticket while the app is open.
 - Dialogs trap focus and return it when they close. Toasts and move announcements use aria-live regions.
 - Status and priority never rely on colour alone (shapes, labels, bars and screen-reader text).
 - Every page works at 375 px wide without sideways scrolling: the Tickets list turns into stacked rows, and board columns scroll one at a time.
@@ -217,7 +219,7 @@ The first version looked like any generated dashboard: a dark sidebar, four iden
 | Attention strip, status bar, quick filters, saved views | The brief's goal is monitoring; these turn the list into "what needs me now" |
 | Response targets with Overdue / Due soon / Met badges | Response time is how support teams are usually measured, so the queue can be sorted by urgency |
 | Conflict detection (409) | Two managers editing the same ticket shouldn't silently overwrite each other |
-| "Other tickets from this customer" on the ticket page | Repeat issues from the same customer are a common triage signal |
+| "Other tickets from this customer" on the ticket page, linking to all of them on the Tickets page | Repeat issues from the same customer are a common triage signal |
 | Shareable URLs for every view | Managers can send each other a link to "Billing board, High priority" |
 | A visual identity built from the ticket | A tool people open every morning should be recognisable and pleasant, not a template |
 | Swagger UI, problem details, seed data | Makes the API easy to explore and the app easy to evaluate |

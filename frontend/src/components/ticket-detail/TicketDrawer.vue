@@ -43,11 +43,22 @@ let returnFocusTo: HTMLElement | null = null
 let unlockScroll: (() => void) | null = null
 
 const confirmingDiscard = shallowRef(false)
+// The panel can close while its own question is open (Back, answered by the ticket's own question):
+// the question goes with it rather than staying over nothing.
+watch(open, (isOpen) => {
+  if (!isOpen) confirmingDiscard.value = false
+})
 
 /** Escape, the dimmed page and the close button: closes, unless that would drop unsaved edits. */
 function requestClose() {
   if (detail.value?.hasUnsavedChanges()) confirmingDiscard.value = true
   else emit('close')
+}
+
+/** Already asked here: drop the edits first, so the navigation that closes the panel doesn't ask again. */
+function discardAndClose() {
+  detail.value?.discardChanges()
+  emit('close')
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -158,6 +169,6 @@ function onDelete(target: Ticket) {
     title="Discard your changes?"
     :message="`Your edits to ${label} haven't been saved. Closing the panel drops them.`"
     confirm-label="Discard changes"
-    @confirm="emit('close')"
+    @confirm="discardAndClose"
   />
 </template>

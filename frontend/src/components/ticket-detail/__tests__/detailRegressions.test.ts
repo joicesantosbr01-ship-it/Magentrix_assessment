@@ -51,9 +51,11 @@ function makeRouter(page: ReturnType<typeof defineComponent>) {
 
 async function mountDetail(id: number) {
   const Page = defineComponent({ props: { id: { type: Number, required: true } }, setup: (props) => () => h(TicketDetail, { id: props.id }) })
+  // Rendered by a RouterView, as in the app, so the ticket's leave guards have a route to attach to.
+  const Host = defineComponent({ props: { id: { type: Number, required: true } }, setup: (props) => () => h(RouterView, { id: props.id }) })
   const router = makeRouter(Page)
   await router.push('/board')
-  const wrapper = mount(Page, { props: { id }, global: { plugins: [router] }, attachTo: document.body })
+  const wrapper = mount(Host, { props: { id }, global: { plugins: [router] }, attachTo: document.body })
   mounted.push(wrapper)
   await flushPromises()
   return wrapper
@@ -166,10 +168,16 @@ describe('comment drafts', () => {
 
 describe('details panel sprint', () => {
   const sprint = (id: number, state: Sprint['state']) => ({ id, name: `Sprint ${id}`, state }) as Sprint
+  // The panel links to tickets (RelatedTickets), so it needs a router that has settled on a page.
+  const routerAtBoard = async () => {
+    const router = makeRouter(defineComponent({ render: () => null }))
+    await router.push('/board')
+    return router
+  }
 
-  it('is locked, with the reason, for a done ticket of a completed sprint', () => {
+  it('is locked, with the reason, for a done ticket of a completed sprint', async () => {
     const done = makeTicket({ id: 5, status: 'Closed', sprintId: 1, sprintName: 'Sprint 1' })
-    const wrapper = mount(TicketDetailsPanel, { props: { ticket: done, team: [], sprints: [sprint(1, 'Completed'), sprint(2, 'Active')] }, global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(TicketDetailsPanel, { props: { ticket: done, team: [], sprints: [sprint(1, 'Completed'), sprint(2, 'Active')] }, global: { plugins: [await routerAtBoard()], stubs: { RouterLink: true } } })
     mounted.push(wrapper)
     const select = wrapper.findAll('select').find((s) => s.element.labels?.[0]?.textContent === 'Sprint')!
 
@@ -180,7 +188,7 @@ describe('details panel sprint', () => {
   it('stays open for a reopened ticket and for a done ticket of an active sprint', async () => {
     const wrapper = mount(TicketDetailsPanel, {
       props: { ticket: makeTicket({ id: 5, status: 'Open', sprintId: 1 }), team: [], sprints: [sprint(1, 'Completed'), sprint(2, 'Active')] },
-      global: { stubs: { RouterLink: true } },
+      global: { plugins: [await routerAtBoard()], stubs: { RouterLink: true } },
     })
     mounted.push(wrapper)
     const select = () => wrapper.findAll('select').find((s) => s.element.labels?.[0]?.textContent === 'Sprint')!

@@ -83,6 +83,13 @@ public static class TicketQueries
                 : tickets.Where(t => t.Assignee == assignee);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Customer))
+        {
+            // Emails are stored as typed, so compare with the same lower-casing the search uses.
+            var email = query.Customer.Trim().ToLowerInvariant();
+            tickets = tickets.Where(t => SupportDbContext.UnicodeLower(t.CustomerEmail) == email);
+        }
+
         if (query.View is { } view)
         {
             tickets = InView(tickets, view, now);

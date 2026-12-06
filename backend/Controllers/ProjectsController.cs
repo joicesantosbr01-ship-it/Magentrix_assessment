@@ -36,6 +36,12 @@ public sealed class ProjectsController(IProjectService projects, ISprintService 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public Task<IReadOnlyList<string>> Labels(string key, CancellationToken ct) => projects.LabelsAsync(key, ct);
 
+    /// <summary>The customers of the project's tickets, one per email (any letter case), by name.</summary>
+    [HttpGet("{key}/customers")]
+    [ProducesResponseType<IReadOnlyList<CustomerSummary>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<CustomerSummary>> Customers(string key, CancellationToken ct) => projects.CustomersAsync(key, ct);
+
     /// <summary>A project's sprints: active first, then planned, then completed (latest first).</summary>
     [HttpGet("{key}/sprints")]
     [ProducesResponseType<IReadOnlyList<SprintResponse>>(StatusCodes.Status200OK)]

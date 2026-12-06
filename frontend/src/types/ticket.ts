@@ -128,6 +128,8 @@ export interface TicketListQuery {
   type: readonly TicketType[]
   /** Only tickets that carry this label. */
   label: string | null
+  /** A customer's email; matched exactly, ignoring case. */
+  customer: string | null
   /** A team member's name, or 'none' for unassigned. */
   assignee: string | null
   view: TicketView | null

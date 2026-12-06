@@ -15,6 +15,8 @@ import {
 export const DEFAULT_PAGE_SIZE = 25
 export const MAX_PAGE_SIZE = 100
 export const MAX_SEARCH_LENGTH = 200
+/** The longest email the API accepts as a customer filter. */
+export const MAX_CUSTOMER_LENGTH = 254
 export const SEARCH_DEBOUNCE_MS = 300
 
 export const DEFAULT_LIST_QUERY: Readonly<TicketListQuery> = Object.freeze({
@@ -24,6 +26,7 @@ export const DEFAULT_LIST_QUERY: Readonly<TicketListQuery> = Object.freeze({
   priority: [],
   type: [],
   label: null,
+  customer: null,
   assignee: null,
   view: null,
   search: '',
@@ -67,6 +70,10 @@ export function parseListQuery(query: LocationQuery): TicketListQuery {
   const assignee = first(query.assignee)?.trim()
   const sprint = first(query.sprint)?.trim().toLowerCase()
   const label = first(query.label)?.trim().toLowerCase()
+  // Kept as typed: the API compares emails ignoring case, and a cut-off email would match nobody. A '+' typed
+  // unencoded in the address bar reaches us as a space (query strings read '+' as space); an email can't hold a
+  // space, so it was a '+' (john+billing@...). Links the app builds encode it as %2B and arrive intact.
+  const customer = first(query.customer)?.trim().replace(/ /g, '+')
   return {
     project: null,
     sprint: sprint && /^(active|none|[1-9]\d{0,8})$/.test(sprint) ? sprint : null,
@@ -74,6 +81,7 @@ export function parseListQuery(query: LocationQuery): TicketListQuery {
     priority: allOf(TICKET_PRIORITIES, query.priority),
     type: allOf(TICKET_TYPES, query.type),
     label: label && /^[\p{L}\p{N}][\p{L}\p{N}-]{0,23}$/u.test(label) ? label : null,
+    customer: customer && customer.length <= MAX_CUSTOMER_LENGTH ? customer : null,
     assignee: assignee ? assignee.slice(0, 100) : null,
     view: oneOf(TICKET_VIEWS, first(query.view)) ?? null,
     search: (first(query.search) ?? '').trim().slice(0, MAX_SEARCH_LENGTH),
@@ -96,10 +104,29 @@ export function toRouteQuery(query: TicketListQuery): LocationQueryRaw {
   return result
 }
 
+const ASCII = /^[\x00-\x7f]*$/
+
+/**
+ * Whether two customer emails are the same to the API, which folds case with .NET's ToLowerInvariant. JS
+ * toLowerCase folds a few letters differently (Greek final sigma, Turkish dotted I), so case is only ignored
+ * when both are plain ASCII; otherwise only an exact match counts. Never claims a match the API wouldn't make.
+ */
+export function sameCustomerEmail(a: string, b: string): boolean {
+  return a === b || (ASCII.test(a) && ASCII.test(b) && a.toLowerCase() === b.toLowerCase())
+}
+
 /** True when anything narrows the list (sort and paging don't count). */
 export function hasActiveFilters(query: TicketListQuery): boolean {
   return (
-    query.status.length > 0 || query.priority.length > 0 || query.type.length > 0 || !!query.label || !!query.assignee || !!query.view || !!query.search || !!query.sprint
+    query.status.length > 0 ||
+    query.priority.length > 0 ||
+    query.type.length > 0 ||
+    !!query.label ||
+    !!query.customer ||
+    !!query.assignee ||
+    !!query.view ||
+    !!query.search ||
+    !!query.sprint
   )
 }
 

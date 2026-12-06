@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SupportDashboard.Api.Contracts;
 using SupportDashboard.Api.Data;
@@ -14,6 +15,9 @@ public interface IProjectService
 
     /// <summary>Every label used by the project's tickets, alphabetically; what the label pickers suggest.</summary>
     Task<IReadOnlyList<string>> LabelsAsync(string key, CancellationToken ct);
+
+    /// <summary>Everyone who has raised a ticket in the project, by name; what the customer filter offers.</summary>
+    Task<IReadOnlyList<CustomerSummary>> CustomersAsync(string key, CancellationToken ct);
 
     /// <summary>Resolves a project named in a request body or query string; a missing or unknown key is a 400.</summary>
     Task<Project> RequireAsync(string? key, string field, CancellationToken ct);
@@ -48,6 +52,36 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
             .ToListAsync(ct);
 
         return perTicket.SelectMany(labels => labels).Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
+    public async Task<IReadOnlyList<CustomerSummary>> CustomersAsync(string key, CancellationToken ct)
+    {
+        var normalized = NormalizeKey(key);
+        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Key == normalized, ct)
+            ?? throw new NotFoundException($"Project '{key}' was not found.");
+
+        var tickets = await db.Tickets.AsNoTracking()
+            .Where(t => t.ProjectId == project.Id)
+            .Select(t => new { t.Id, t.CustomerName, t.CustomerEmail, t.Status, t.CreatedAt })
+            .ToListAsync(ct);
+
+        // Emails are stored as typed, so "Ana@x.com" and "ana@x.com" are one customer; the ticket filter
+        // compares the same way. The newest ticket has the most up-to-date spelling of name and email.
+        return tickets
+            .GroupBy(t => t.CustomerEmail.ToLowerInvariant())
+            .Select(g =>
+            {
+                var latest = g.MaxBy(t => (t.CreatedAt, t.Id))!;
+                return new CustomerSummary(
+                    latest.CustomerName,
+                    latest.CustomerEmail,
+                    g.Count(),
+                    g.Count(t => t.Status is TicketStatus.Open or TicketStatus.InProgress));
+            })
+            // Culture-aware so accented names sort with their letter ("Élodie" before "Zoe"), not after Z.
+            .OrderBy(c => c.Name, StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.IgnoreCase))
+            .ThenBy(c => c.Email, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public async Task<ProjectResponse> CreateAsync(CreateProjectRequest request, CancellationToken ct)

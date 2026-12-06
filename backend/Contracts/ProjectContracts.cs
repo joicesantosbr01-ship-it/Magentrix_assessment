@@ -20,6 +20,12 @@ public sealed record ProjectResponse(
     string? ActiveSprintName,
     DateTime CreatedAt);
 
+/// <summary>
+/// One customer of a project, identified by email ignoring letter case. Name and Email are as written on the
+/// customer's newest ticket; ActiveCount counts their Open and In Progress tickets.
+/// </summary>
+public sealed record CustomerSummary(string Name, string Email, int TicketCount, int ActiveCount);
+
 public sealed class CreateProjectRequest
 {
     public string? Name { get; init; }

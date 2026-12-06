@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import ActivityTimeline from '@/components/ticket-detail/ActivityTimeline.vue'
 import CommentComposer from '@/components/ticket-detail/CommentComposer.vue'
 import TicketAttachments from '@/components/ticket-detail/TicketAttachments.vue'
@@ -15,6 +15,7 @@ import TicketStub from '@/components/tickets/TicketStub.vue'
 import TypeBadge from '@/components/tickets/TypeBadge.vue'
 import UnreviewedTag from '@/components/tickets/UnreviewedTag.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useTicketDetail } from '@/composables/useTicketDetail'
 import { BACKLOG, useSprintsStore, type ListKey } from '@/stores/sprints'
@@ -55,9 +56,17 @@ const saving = computed(() => tickets.isSaving(id))
 const editing = shallowRef(false)
 const editForm = useTemplateRef<InstanceType<typeof TicketForm>>('editForm')
 
+const editSection = useTemplateRef<HTMLElement>('editSection')
+
+function hasUnsavedChanges() {
+  return editing.value && !!editForm.value?.isDirty()
+}
+
 defineExpose({
   /** The edit form is open with changes that haven't been saved. */
-  hasUnsavedChanges: () => editing.value && !!editForm.value?.isDirty(),
+  hasUnsavedChanges,
+  /** Closes the edit form without saving, for a parent that already asked (so leaving doesn't ask again). */
+  discardChanges: () => (editing.value = false),
 })
 
 // Another ticket in the same panel starts closed, not in the form the previous one left open.
@@ -115,6 +124,65 @@ async function saveEdit(values: TicketFormValues): Promise<SubmitOutcome> {
   return { ok: false, fieldErrors: result.error.fieldErrors }
 }
 
+// ---- leaving with unsaved edits
+// Any link inside the ticket (a related ticket, "Open full page", the breadcrumb) or Back would drop the
+// edits without a word, so a navigation that stops showing this ticket asks first. The guards attach to
+// the route record of the RouterView around us, which is the project layout for the side panel and the
+// ticket page for the full page; they are removed on unmount.
+
+const confirmingLeave = shallowRef(false)
+let answerLeave: ((leave: boolean) => void) | null = null
+/** The navigation being asked about, and whether a Back or Forward came in meanwhile (see below). */
+let asked: { path: string; moved: boolean; overtaken: boolean } | null = null
+
+function settleLeave(leave: boolean) {
+  const answer = answerLeave
+  const redo = leave && asked?.overtaken ? asked : null
+  answerLeave = null
+  asked = null
+  if (leave) editing.value = false
+  answer?.(leave)
+  // vue-router drops a navigation once a newer one has started, so after Discard it is made again.
+  // A Back or Forward has already moved the address bar there; a link has not.
+  if (redo) void (redo.moved ? router.replace(redo.path) : router.push(redo.path))
+}
+
+function askBeforeLeaving(to: RouteLocationNormalized): Promise<boolean> | false {
+  // Back and Forward move the address bar before the guards run; a link moves it only once allowed.
+  const moved = router.options.history.location === to.fullPath
+  if (moved && asked) {
+    // Back or Forward while asking is undone (vue-router steps the address bar back) and the question
+    // stays. Replacing the question here would undo the first Back from the wrong place, and the
+    // address bar would no longer match the page.
+    asked.overtaken = true
+    return false
+  }
+  // A link while asking replaces the question; the first navigation stays where it is.
+  settleLeave(false)
+  asked = { path: to.fullPath, moved, overtaken: false }
+  confirmingLeave.value = true
+  return new Promise((resolve) => (answerLeave = resolve))
+}
+
+const sameTicket = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
+  to.name === from.name && String(to.params.id) === String(from.params.id) && String(to.query.ticket) === String(from.query.ticket)
+
+onBeforeRouteLeave((to) => (hasUnsavedChanges() ? askBeforeLeaving(to) : true))
+// Query changes that keep this ticket (dropping ?edit=1, list filters behind the panel) pass untouched.
+onBeforeRouteUpdate((to, from) => (hasUnsavedChanges() && !sameTicket(to, from) ? askBeforeLeaving(to) : true))
+onUnmounted(() => settleLeave(false))
+
+watch(confirmingLeave, async (open) => {
+  if (open) return
+  settleLeave(false) // Cancel, Escape: stay (after Discard this has nothing left to answer)
+  // The dialog gives focus back to what opened it; a link click doesn't focus the link in every
+  // browser, and then focus would sit on <body>, outside the panel. Go back to the edits instead.
+  await nextTick()
+  if (editing.value && (document.activeElement === document.body || !document.activeElement?.isConnected)) {
+    editSection.value?.querySelector<HTMLElement>('input, textarea, select')?.focus()
+  }
+})
+
 // ---- sprint
 
 const projectSprints = computed(() => (ticket.value && sprints.projectKey === ticket.value.projectKey ? sprints.sprints : []))
@@ -132,6 +200,8 @@ const deleting = shallowRef<Ticket | null>(null)
 
 function confirmDelete(target: Ticket) {
   deleting.value = null
+  // The delete was confirmed already: the edits go with the ticket, and leaving it must not ask again.
+  editing.value = false
   emit('delete', target)
 }
 </script>
@@ -178,7 +248,7 @@ function confirmDelete(target: Ticket) {
 
       <div class="grid grid-cols-1 items-start gap-x-10 gap-y-8 @3xl:grid-cols-[minmax(0,1fr)_300px]">
         <div class="flex min-w-0 flex-col gap-8">
-          <section :aria-label="editing ? 'Edit ticket' : 'Description'" class="flex flex-col gap-3">
+          <section ref="editSection" :aria-label="editing ? 'Edit ticket' : 'Description'" class="flex flex-col gap-3">
             <h2 class="text-lg font-bold text-ink">{{ editing ? 'Edit ticket' : 'Description' }}</h2>
             <TicketForm
               v-if="editing && formValues"
@@ -215,5 +285,12 @@ function confirmDelete(target: Ticket) {
     </template>
 
     <DeleteTicketDialog v-model:ticket="deleting" @confirm="confirmDelete" />
+    <ConfirmDialog
+      v-model:open="confirmingLeave"
+      title="Discard your changes?"
+      :message="`Your edits to ${ticket?.key ?? `ticket ${id}`} haven't been saved. Leaving drops them.`"
+      confirm-label="Discard changes"
+      @confirm="settleLeave(true)"
+    />
   </div>
 </template>

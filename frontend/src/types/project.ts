@@ -16,6 +16,15 @@ export interface CreateProjectInput {
   key: string
 }
 
+/** A customer of a project, known by email. Name and email are as written on their newest ticket. */
+export interface CustomerSummary {
+  name: string
+  email: string
+  ticketCount: number
+  /** Open + In progress tickets. */
+  activeCount: number
+}
+
 export type SprintState = 'Planned' | 'Active' | 'Completed'
 
 export interface Sprint {

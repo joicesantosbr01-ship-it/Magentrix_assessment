@@ -373,3 +373,52 @@ describe('second review round: ticket page delete', () => {
     expect(document.activeElement?.id).toBe('main')
   })
 })
+
+describe('customer filter on the board', () => {
+  it('is ignored, like the other list-only filters: a shared Tickets link does not narrow the board', async () => {
+    const { default: BoardView } = await import('@/views/BoardView.vue')
+    const active = {
+      id: 7,
+      projectKey: 'SUP',
+      name: 'Sprint 7',
+      goal: null,
+      startDate: '2026-12-01',
+      endDate: '2026-12-15',
+      state: 'Active' as const,
+      total: 1,
+      done: 0,
+      totalPoints: 0,
+      donePoints: 0,
+      createdAt: '2026-11-30T09:00:00Z',
+      completedAt: null,
+    }
+    vi.spyOn(sprintsApi, 'list').mockResolvedValue([active])
+    vi.spyOn(sprintsApi, 'burndown').mockRejectedValue(new ApiError(503, 'Service unavailable'))
+    const list = vi.spyOn(ticketsApi, 'list').mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 50 })
+    const projects = useProjectsStore()
+    await projects.load()
+    projects.setCurrent('SUP')
+    await useSprintsStore().load('SUP')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/projects/:key/board', name: 'board', component: BoardView },
+        { path: '/projects/:key/backlog', name: 'backlog', component: { render: () => null } },
+        { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
+      ],
+    })
+    await router.push('/projects/SUP/board?customer=maria@northwind.example&label=payments&priority=High')
+    await router.isReady()
+    const wrapper = mount(BoardView, { global: { plugins: [router] }, attachTo: document.body })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(list).toHaveBeenCalled()
+    for (const [query] of list.mock.calls) {
+      expect(query).not.toHaveProperty('customer')
+      expect(query).not.toHaveProperty('label')
+      expect(query.priority).toEqual(['High'])
+    }
+    expect(wrapper.findAll('option').some((o) => o.text() === 'Any customer')).toBe(false)
+  })
+})

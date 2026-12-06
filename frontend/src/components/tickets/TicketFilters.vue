@@ -5,7 +5,8 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import { controlClasses } from '@/components/ui/controlClasses'
-import { MAX_SEARCH_LENGTH, defaultSortDir } from '@/composables/useListQuery'
+import { MAX_SEARCH_LENGTH, defaultSortDir, sameCustomerEmail } from '@/composables/useListQuery'
+import type { CustomerSummary } from '@/types/project'
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
@@ -20,10 +21,10 @@ import {
 import { PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '@/utils/labels'
 
 /**
- * Search, priority and (for the list) type, label, sprint, sort and status. The board uses the same bar without the
- * list-only controls: its columns are the statuses and its cards are always most urgent first.
+ * Search, priority and (for the list) type, label, customer, sprint, sort and status. The board uses the same bar
+ * without the list-only controls: its columns are the statuses and its cards are always most urgent first.
  */
-const { query, searchText, filtersActive, sprintOptions, labelOptions = [], list = false } = defineProps<{
+const { query, searchText, filtersActive, sprintOptions, labelOptions = [], customerOptions = [], list = false } = defineProps<{
   query: TicketListQuery
   /** What is typed in the search box (it reaches `query.search` after a pause). */
   searchText: string
@@ -32,7 +33,9 @@ const { query, searchText, filtersActive, sprintOptions, labelOptions = [], list
   sprintOptions?: readonly SelectOption<string>[]
   /** The project's labels, for the label filter (list only). */
   labelOptions?: readonly string[]
-  /** Show the type, label and sprint filters, sort and status chips. */
+  /** The project's customers, for the customer filter (list only). */
+  customerOptions?: readonly CustomerSummary[]
+  /** Show the type, label, customer and sprint filters, sort and status chips. */
   list?: boolean
 }>()
 
@@ -90,6 +93,29 @@ const labelChoices = computed<SelectOption<string>[]>(() => {
 const label = computed<string>({
   get: () => query.label ?? '',
   set: (value) => emit('change', { label: value || null }),
+})
+
+const customerChoices = computed<SelectOption<string>[]>(() => {
+  // Customers are told apart by email; two with the same name show it so the manager can pick the right one.
+  const nameCounts = new Map<string, number>()
+  for (const c of customerOptions) nameCounts.set(c.name.toLowerCase(), (nameCounts.get(c.name.toLowerCase()) ?? 0) + 1)
+  const options: SelectOption<string>[] = [
+    { value: '', label: 'Any customer' },
+    ...customerOptions.map((c) => ({ value: c.email, label: (nameCounts.get(c.name.toLowerCase()) ?? 0) > 1 ? `${c.name} (${c.email})` : c.name })),
+  ]
+  // A customer from a shared URL stays visible even if the list has no such email (or hasn't loaded).
+  const wanted = query.customer
+  if (wanted && !options.some((o) => o.value && sameCustomerEmail(o.value, wanted))) options.push({ value: wanted, label: wanted })
+  return options
+})
+const customer = computed<string>({
+  // The URL may spell the email in another case than the list does. The select only treats it as the same customer
+  // when the API surely does too; otherwise it shows the URL's own value, so it never names someone the list omits.
+  get: () => {
+    const wanted = query.customer
+    return (wanted && customerChoices.value.find((o) => o.value && sameCustomerEmail(o.value, wanted))?.value) || wanted || ''
+  },
+  set: (value) => emit('change', { customer: value || null }),
 })
 
 const sprintChoices = computed<SelectOption<string>[]>(() => {
@@ -158,6 +184,9 @@ const sortOptions = computed(() =>
       </div>
       <div v-if="list" class="w-40">
         <BaseSelect v-model="label" label="Label" hide-label :options="labelChoices" />
+      </div>
+      <div v-if="list" class="w-48">
+        <BaseSelect v-model="customer" label="Customer" hide-label :options="customerChoices" />
       </div>
       <div v-if="list" class="w-40">
         <BaseSelect v-model="sprint" label="Sprint" hide-label :options="sprintChoices" />

@@ -35,7 +35,8 @@ public enum SortDirection
 /// <summary>
 /// Query string for GET /api/tickets. Repeat status, priority or type to match any of several values:
 /// <c>?status=Open&amp;status=InProgress</c>. Use <c>assignee=none</c> for unassigned tickets,
-/// <c>project=KEY</c> for one project and <c>sprint=active|none|id</c> for a sprint or the backlog.
+/// <c>project=KEY</c> for one project, <c>sprint=active|none|id</c> for a sprint or the backlog and
+/// <c>customer=EMAIL</c> for one customer's tickets.
 /// </summary>
 public sealed class TicketListQuery
 {
@@ -66,6 +67,14 @@ public sealed class TicketListQuery
     [FromQuery(Name = "label")]
     [StringLength(TicketRules.LabelMax)]
     public string? Label { get; init; }
+
+    /// <summary>
+    /// A customer's email. Only tickets with exactly that email, ignoring letter case, are returned;
+    /// unlike search, "ana@example.com" does not match "anabel@example.com".
+    /// </summary>
+    [FromQuery(Name = "customer")]
+    [StringLength(TicketRules.EmailMax, ErrorMessage = "Customer email can be at most 254 characters.")]
+    public string? Customer { get; init; }
 
     [FromQuery(Name = "assignee")]
     [StringLength(100)]

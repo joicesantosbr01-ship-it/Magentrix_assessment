@@ -146,6 +146,22 @@ describe('TicketsView', () => {
     expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ sprint: 'none' }), expect.anything())
   })
 
+  it('offers the project’s customers; picking one is kept in the URL and sent to the API', async () => {
+    const customers = vi.spyOn(projectsApi, 'customers').mockResolvedValue([{ name: 'Maria Garcia', email: 'Maria@Northwind.example', ticketCount: 3, activeCount: 1 }])
+    const { wrapper, router } = await mountTickets()
+    const customer = wrapper.findAll('select').find((s) => s.findAll('option').some((o) => o.text() === 'Any customer'))!
+
+    expect(customers).toHaveBeenCalledWith('SUP')
+    expect(customer.findAll('option').map((o) => o.text())).toEqual(['Any customer', 'Maria Garcia'])
+
+    await customer.setValue('Maria@Northwind.example')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ customer: 'Maria@Northwind.example' })
+    expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ customer: 'Maria@Northwind.example', project: 'SUP' }), expect.anything())
+    expect(button(wrapper, 'Clear all filters').exists()).toBe(true)
+  })
+
   it('reloads the counts after an inline status change', async () => {
     vi.spyOn(ticketsApi, 'update').mockResolvedValue(makeTicket({ id: 5, status: 'Resolved', version: 2 }))
     const { wrapper } = await mountTickets()
