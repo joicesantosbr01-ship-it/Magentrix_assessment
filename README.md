@@ -24,25 +24,96 @@ A support desk for a support manager. Tickets belong to projects, are planned in
 
 ## Architecture
 
+### The big picture
+
+The app has three parts. The browser app is what the manager sees and touches. The server checks every change against the rules. The database is the filing cabinet where tickets are kept.
+
 ```mermaid
 flowchart LR
-  subgraph SPA["Vue 3 SPA (Vite, port 5173)"]
-    V[Views and components] --> S[Pinia stores]
-    S --> A[Typed API client]
+  M(["Support manager"])
+
+  subgraph B["BROWSER APP: what the manager sees"]
+    direction TB
+    V["Pages<br/>Board, Backlog, Tickets, ticket panel"]
+    S["Shared memory<br/>one copy of every loaded ticket"]
+    A["Messenger<br/>sends requests, receives answers"]
+    V --> S --> A
   end
-  subgraph API["ASP.NET Core Web API (port 5080)"]
-    C[Controllers] --> SV[Services]
-    SV --> EF[EF Core DbContext]
+
+  subgraph P["SERVER: the rule keeper"]
+    direction TB
+    C["Front desk<br/>receives each request"]
+    R["Rules<br/>tickets, sprints, response targets, history"]
+    D["Record keeper<br/>reads and writes the data"]
+    C --> R --> D
   end
-  A -- "JSON over /api" --> C
-  EF --> DB[(SQLite file)]
+
+  DB[("DATABASE<br/>one file on disk")]
+
+  M -->|"clicks, drags, types"| V
+  A <-->|"requests and answers over HTTP"| C
+  D <--> DB
+
+  classDef person fill:#1e1035,stroke:#1e1035,color:#ffffff
+  classDef browser fill:#ede9fe,stroke:#6d28d9,color:#1e1035
+  classDef server fill:#dcfce7,stroke:#15803d,color:#052e16
+  classDef data fill:#fef3c7,stroke:#b45309,color:#451a03
+  class M person
+  class V,S,A browser
+  class C,R,D server
+  class DB data
 ```
 
-The API is layered. Controllers handle routing and status codes. Services hold the rules and throw domain exceptions, which one handler turns into RFC 7807 problem details (400, 404 or 409). EF Core runs filtering, sorting and paging as SQL, so the browser never downloads a whole project.
+| Part | In plain words | In the code |
+|---|---|---|
+| Pages | The screens: the board, the backlog, the ticket list and the ticket panel. | Vue 3 views and components in `frontend/src/views` and `components` |
+| Shared memory | Every screen reads the same copy of a ticket, so a change made on the board shows in the list and the panel at once. | Pinia stores in `frontend/src/stores` |
+| Messenger | Carries each change to the server and brings back the answer or the error. | Typed fetch client in `frontend/src/api` |
+| Front desk | Receives a request, hands it to the right rule, and replies with a clear status. | ASP.NET Core controllers in `backend/Controllers` |
+| Rules | Decides what is allowed: who can start a sprint, when a response target is missed, what goes in the history. | Services in `backend/Services` |
+| Record keeper | Turns "give me the overdue Billing tickets" into a database query. | EF Core `DbContext` in `backend/Data` |
+| Database | Keeps projects, sprints, tickets, comments, files and history between restarts. | SQLite file `backend/supportdesk.db` |
 
-Every ticket carries an integer `version`. A PATCH must send the version the client loaded, and the API answers 409 if someone else saved first. Completing a sprint closes it and moves its unfinished tickets in a single transaction, and a unique filtered index stops a project from having two running sprints.
+### One action, start to finish
 
-On the frontend, one Pinia store caches tickets by id. The board, backlog, list and ticket panel all read the same object, so a change made in one place shows in the others without a reload. The drag library is imported by a single composable, `useTicketDrag`, and reports drops to the stores without touching the DOM.
+This is what happens when a manager drags a card to another column. The card moves before the server answers, which is why the board feels instant, and it moves back if the server says no.
+
+```mermaid
+sequenceDiagram
+  actor M as Manager
+  participant B as Browser app
+  participant S as Server
+  participant D as Database
+
+  M->>B: Drags TECH-43 to Resolved
+  B-->>M: Card moves at once
+  B->>S: Set TECH-43 to Resolved (I last saw version 7)
+  S->>D: Is version 7 still the latest?
+
+  alt Nobody else changed the ticket
+    D-->>S: Yes
+    S->>D: Save status, add a history entry, set version 8
+    S-->>B: Saved
+    B-->>M: Message "Moved to Resolved" with Undo
+  else Someone else saved first
+    D-->>S: No, it is already version 8
+    S-->>B: Conflict
+    B-->>M: Card goes back and a message explains why
+  end
+```
+
+### What keeps the data safe
+
+| What could go wrong | How the app prevents it |
+|---|---|
+| Two managers edit the same ticket at the same moment. | Every ticket has a version number. The second save is refused and that manager is asked to reload, so nobody's work is overwritten without notice. |
+| A sprint is half closed when something fails. | Closing a sprint and moving its unfinished tickets is one all-or-nothing operation in the database. |
+| Two sprints are started in the same project at once. | The server checks first, and the database itself refuses a second running sprint. |
+| Someone types invalid data. | The form and the server apply the same rules. The server has the final say and its error appears next to the field. |
+| The connection drops during a change. | The change is undone on screen and a message says what happened. |
+| A project grows to thousands of tickets. | The server filters, sorts and pages the list, so the browser only downloads the page it shows. |
+
+### Where things live
 
 ```
 backend/          Controllers, Services, Contracts, Domain, Data (DbContext and seed), Errors
@@ -71,14 +142,6 @@ npm run dev
 On first start the API creates `backend/supportdesk.db` and seeds three projects with their sprints and about 80 tickets. Seed dates are relative to the current time, so "overdue" and "4 days left" are always current. To reset the data, stop the API, delete `backend/supportdesk.db*` and start it again. Do the same after pulling a change to the schema, because the project has no migrations yet.
 
 Billing and Technical start with a running sprint. Accounts has only a planned one, so the whole cycle can be tried there: fill the sprint in the Backlog, start it, work the Board, then complete it.
-
-A dragged card shows how a change travels through the layers:
-
-1. The board store moves the card to the new column at once.
-2. The tickets store sends `PATCH /api/tickets/{id}` with the new status and the ticket's version.
-3. `TicketService` checks the version, saves the status, writes a history event and records the first response if the ticket left Open.
-4. On success the stores take the server's copy of the ticket and a toast offers Undo.
-5. On a 409 or a network failure the card returns to its old column and a message says why.
 
 ```bash
 dotnet test                 # from the repo root: 239 API tests
