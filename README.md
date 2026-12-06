@@ -107,28 +107,71 @@ npm run build               # type-checks with vue-tsc, then builds
 
 ### Already built
 
-| Idea | What the manager gets |
-|---|---|
-| Projects, sprints and a backlog | Work is split by stream and committed in batches, and leftovers are visible when a sprint ends |
-| Board with keyboard and menu alternatives to dragging | The fastest way to move work, usable without a mouse |
-| First response targets and urgency sorting | The queue opens on the tickets closest to missing their target |
-| Story points and a burndown chart | A daily answer to "will this sprint finish on time?" |
-| Attention figures and saved views | One click from "2 unassigned" to those two tickets |
-| Other tickets from the same customer | Repeat problems from one account are visible while reading a ticket |
-| Conflict detection and Undo for moves and deletes | Two managers cannot overwrite each other, and a wrong drag costs one click |
-| Type, labels and attachments | Tickets can be sorted by kind and carry the evidence a customer sent |
+| Idea | How it works | Benefits |
+|---|---|---|
+| Projects, sprints and a backlog | Tickets are split by stream of work and committed to a sprint with a goal and dates. Completing a sprint moves the unfinished tickets in one transaction. | A manager can promise a batch of work for two weeks and see exactly what was left over. |
+| Sprint burndown chart | The board plots points (or tickets) left at the end of each day against an even pace to zero, with a one-line reading such as "10 points behind the even pace". It redraws when a ticket is moved or estimated. | A slipping sprint is visible days before the deadline, while there is still time to move people or cut scope. |
+| First response targets and urgency sorting | Each ticket gets a target from its priority. Lists and columns load overdue first, then due soon. | The queue opens on the tickets about to miss their target, so nobody has to scan for them. |
+| Attention figures and saved views | Four live counts (unreviewed, past target, high priority, unassigned) sit above the list. Selecting a count shows exactly those tickets. | One click from "2 unassigned" to the two tickets. |
+| Board with three ways to move a card | Drag, a Move to menu, or Shift+Left and Shift+Right, each with Undo. | The fastest way to push work forward, usable without a mouse. |
+| Ticket panel over the current page | A ticket slides in from the right and its id goes into the URL. | The board keeps its scroll position and filters, and the link opens the same view for a colleague. |
+| Customer history on every ticket | The ticket lists the customer's other tickets, and the Tickets page filters by customer. | A repeat problem from one account is noticed while reading the ticket. |
+| Conflict detection | Every save carries the ticket's version, and a stale one is refused with an offer to reload. | Two managers cannot silently overwrite each other. |
+| Type, labels, attachments and full history | Every field change, file and comment is recorded with who did it and when. | Any ticket can be audited, and the same history can feed the reports below. |
 
 ### Worth adding next
 
-| Idea | Scenario | Payoff |
+The ticket history already stores every status change with its time and actor, so most of the charts below can be computed from data the app has today.
+
+#### AI agents
+
+| Idea | How it works | Benefits |
 |---|---|---|
-| Email intake with suggested triage | A customer writes to support@. The message becomes a ticket with a proposed type, labels, priority and assignee, learned from past tickets, and the manager confirms or corrects it. | Less manual sorting at the start of every shift |
-| Incident grouping | Forty customers report the same outage. One parent incident holds the tickets, and a single reply or status change reaches all of them. | One answer in place of forty, and a count of who was affected |
-| Customer health view | An account opens its fifth ticket this month and two missed their target. Its row turns red and the account manager is notified. | Churn risk is seen before the renewal call |
-| Response targets by support plan | Enterprise customers are promised 1 hour and free customers 3 days, counted in business hours. | The team spends its fastest responses on the contracts that pay for them, and the plan difference becomes something sales can sell |
-| Breach warnings | A ticket is 30 minutes from missing its target and nobody is assigned. The app assigns it to the person with the lightest load or alerts the manager. | Fewer missed targets without anyone watching the queue |
-| Sprint forecast from velocity | Planning a sprint, the manager sees that the team finished 26 points on average and the plan holds 41. | Realistic commitments. It needs sprint history that records scope changes, which the current burndown does not. |
-| Live boards | Two managers have the same board open, and a card moved by one moves for the other. SignalR would carry the change. | Conflicts stop happening, where today they are only caught on save |
+| Email intake agent | An agent watches the support mailbox through Microsoft Graph or the Gmail API. For each message it creates the ticket, writes a short title, finds or creates the customer, picks the project, type, labels and priority, copies the attachments, and assigns it by current workload. A reply to an old thread is added to the existing ticket as a comment, and a message that repeats an open ticket is linked to it. Each choice shows a confidence level, low confidence lands in a "Needs review" view, and every agent action is in the history with Undo. | Tickets are sorted and assigned seconds after the email arrives, including overnight. The manager's triage time goes to the few tickets the agent was unsure about. |
+| Reply drafts from solved tickets | When a ticket is opened, the agent searches resolved tickets and help articles for the same problem and drafts a reply that cites them. A person edits and sends it. | Faster first responses and consistent answers. A new hire can answer with the team's accumulated knowledge on day one. |
+| Thread summary and handover | One button condenses a long ticket into what the customer wants, what was tried and what happens next. | A ticket can change hands at shift end without the next person rereading thirty comments. |
+| Ask the desk | A manager types "billing tickets that missed their target last week" and the app turns it into the existing filter URL. | Nobody has to learn the filter bar, and the answer is a link that can be shared. |
+| Help articles from repeated fixes | When the same resolution closes several tickets, the agent drafts a help article for review. | Customers solve the common problems themselves, so ticket volume grows slower than the customer base. |
+
+#### Efficiency graphs
+
+| Idea | How it works | Benefits |
+|---|---|---|
+| Cumulative flow diagram | Stacked bands show how many tickets sat in each status on each day. | A band that keeps widening points at the bottleneck, for example tickets piling up in "In progress" because reviews are slow. |
+| Cycle time chart | Each resolved ticket is a dot: days from first response to resolved, with 50th and 85th percentile lines per type. | The manager can quote a delivery time backed by data, such as "85% of bugs are fixed within N days". |
+| Target compliance trend | Percentage of first responses met per week, split by priority, project and assignee. | Shows whether service is improving, and gives hard numbers for customer reviews and contract renewals. |
+| Created against resolved | Two lines per day and the gap between them as backlog growth. | A plain case for hiring or for cutting scope, made before the backlog becomes a crisis. |
+| Velocity and sprint forecast | Points finished per sprint, with a warning during planning when the plan exceeds the recent average. | Sprints stop being overcommitted, so the dates given to customers hold. |
+| Workload heatmap | Assignees by day, colored by open tickets and by targets falling due. | Uneven load is rebalanced before someone burns out or a target is missed. |
+
+#### Automation and incidents
+
+| Idea | How it works | Benefits |
+|---|---|---|
+| Rules without code | A manager builds rules from menus: "when a High ticket is unassigned for 15 minutes, assign it to the person with the fewest open tickets and notify me". | Routine decisions run by themselves at any hour, and the team can change a rule without a developer. |
+| Breach prediction | The app compares each ticket's remaining time with the assignee's queue and warns before the target is at risk. | Targets are saved while there is still time to act, which protects contracts that carry penalties. |
+| Incident grouping with a status page | Forty tickets about one outage attach to a parent incident. One reply or status change reaches every customer, and a public status page updates from the incident. | One answer in place of forty, fewer new tickets during the outage, and an exact list of affected customers afterward. |
+| Skill based routing | Team members list what they handle (payments, integrations, a language), and new tickets go to the right person. | Fewer handovers, so tickets close sooner. |
+| Slack and Teams integration | Create a ticket from a chat message, get target warnings in a channel, and reassign from the notification. | The desk reaches people where they already work. |
+| Webhooks and API keys | Outgoing events for ticket changes and scoped keys for the existing REST API. | Customers and internal tools can integrate, which makes the product harder to replace. |
+
+#### Customers and revenue
+
+| Idea | How it works | Benefits |
+|---|---|---|
+| Customer health score | Each account gets a score from ticket volume, missed targets, reopened tickets and comment sentiment. A falling score alerts the account manager. | Churn risk is seen weeks before the renewal call. |
+| Targets by support plan | Enterprise customers are promised 1 hour and free customers 3 days, counted in business hours with holidays. | The fastest responses go to the contracts that pay for them, and the difference between plans becomes something sales can sell. |
+| Feature request ledger | Request tickets link to a feature, and each feature shows how many customers asked and their combined contract value. | The product team ranks the roadmap by revenue at stake. |
+| Satisfaction survey on resolve | A one-question survey goes out when a ticket is resolved, and the score is stored on the ticket and on the assignee's report. | Quality is measured next to speed, so fast and careless answers show up. |
+| Customer portal | Customers sign in to see their tickets, add information and read suggested articles. | Fewer "any update?" emails. |
+
+#### Team experience
+
+| Idea | How it works | Benefits |
+|---|---|---|
+| Live boards with presence | SignalR pushes every change to open boards and shows who is viewing or editing a ticket. | Two people stop working the same ticket, and save conflicts mostly disappear. |
+| Command palette | Ctrl+K opens a search box for any action: jump to a ticket, assign, change status, start a sprint. | Experienced users work without leaving the keyboard, as in Linear. |
+| Saved card order | A rank column keeps the order of cards and backlog rows. | The order of a column becomes the team's agreed priority. |
 
 ## Assumptions and limits
 
