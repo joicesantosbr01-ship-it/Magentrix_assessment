@@ -260,3 +260,5 @@ The ticket history already stores every status change with its time and actor, s
 - The schema is created with `EnsureCreated`, so a schema change means deleting the local database.
 
 The complete list is in [docs/reference.md](docs/reference.md#assumptions).
+#   M a g e n t r i x _ a s s e s s m e n t  
+ 
