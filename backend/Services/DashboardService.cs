@@ -7,6 +7,7 @@ namespace SupportDashboard.Api.Services;
 
 public interface IDashboardService
 {
+    /// <summary>Summarises one project's tickets; without a project key, all tickets. An unknown key is a 400.</summary>
     Task<DashboardSummary> GetSummaryAsync(string? projectKey, CancellationToken ct);
 }
 
@@ -18,9 +19,13 @@ public sealed class DashboardService(SupportDbContext db, IProjectService projec
 {
     public async Task<DashboardSummary> GetSummaryAsync(string? projectKey, CancellationToken ct)
     {
-        var project = await projects.RequireAsync(projectKey, "project", ct);
         var now = time.GetUtcNow().UtcDateTime;
-        var tickets = db.Tickets.AsNoTracking().Where(t => t.ProjectId == project.Id);
+        var tickets = db.Tickets.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(projectKey))
+        {
+            var project = await projects.RequireAsync(projectKey, "project", ct);
+            tickets = tickets.Where(t => t.ProjectId == project.Id);
+        }
 
         var byStatus = await tickets
             .GroupBy(t => t.Status)

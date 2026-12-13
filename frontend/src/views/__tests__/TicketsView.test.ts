@@ -1,16 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { dashboardApi } from '@/api/dashboard'
-import { projectsApi, sprintsApi } from '@/api/projects'
+import { projectsApi } from '@/api/projects'
 import { ticketsApi } from '@/api/tickets'
 import { useProjectsStore } from '@/stores/projects'
-import { useSprintsStore } from '@/stores/sprints'
 import TicketsView from '@/views/TicketsView.vue'
 import { makeTicket } from '@/test/factories'
-import type { Project, Sprint } from '@/types/project'
+import type { Project } from '@/types/project'
 import type { DashboardSummary } from '@/types/ticket'
+
+// A page left mounted would keep listening for the keyboard shortcuts of the next test.
+enableAutoUnmount(afterEach)
 
 const summary: DashboardSummary = {
   byStatus: { open: 11, inProgress: 12, resolved: 14, closed: 23 },
@@ -25,28 +27,11 @@ const summary: DashboardSummary = {
   ],
 }
 
-const project: Project = { id: 1, key: 'SUP', name: 'Support', activeTickets: 23, activeSprintName: 'Sprint 2', createdAt: '2026-11-01T09:00:00Z' }
-const activeSprint: Sprint = {
-  id: 2,
-  projectKey: 'SUP',
-  name: 'Sprint 2',
-  totalPoints: 0,
-  donePoints: 0,
-  goal: null,
-  startDate: '2026-12-01',
-  endDate: '2026-12-15',
-  state: 'Active',
-  total: 3,
-  done: 1,
-  createdAt: '2026-11-30T09:00:00Z',
-  completedAt: null,
-}
-
+const project: Project = { id: 1, key: 'SUP', name: 'Support', activeTickets: 23, createdAt: '2026-11-01T09:00:00Z' }
 async function mountTickets(path = '/projects/SUP/tickets') {
   const projects = useProjectsStore()
   await projects.load()
   projects.setCurrent('SUP')
-  await useSprintsStore().load('SUP')
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -71,7 +56,6 @@ describe('TicketsView', () => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''
     vi.spyOn(projectsApi, 'list').mockResolvedValue([project])
-    vi.spyOn(sprintsApi, 'list').mockResolvedValue([activeSprint])
     vi.spyOn(dashboardApi, 'summary').mockResolvedValue(summary)
     vi.spyOn(dashboardApi, 'team').mockResolvedValue(['Alex Morgan', 'Dana Lee', 'Sam Patel'])
     vi.spyOn(ticketsApi, 'list').mockResolvedValue({ items: [makeTicket({ id: 5 })], totalCount: 1, page: 1, pageSize: 25 })
@@ -109,8 +93,6 @@ describe('TicketsView', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ view: 'Overdue' })
     expect(overdue.attributes('aria-pressed')).toBe('true')
-    const tab = wrapper.get('[aria-label="Saved views"]').findAll('button').find((b) => b.text().includes('Past response target'))!
-    expect(tab.attributes('aria-pressed')).toBe('true')
     expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'Overdue', page: 1, project: 'SUP' }), expect.anything())
 
     await overdue.trigger('click')
@@ -118,12 +100,15 @@ describe('TicketsView', () => {
     expect(router.currentRoute.value.query).toEqual({})
   })
 
-  it('a saved-view tab and an assignee quick filter (open and in progress, as it counts) narrow the list, and toggle off', async () => {
-    const { wrapper, router } = await mountTickets()
+  it('shows a view from a shared link on its figure', async () => {
+    const { wrapper } = await mountTickets('/projects/SUP/tickets?view=High')
+    const pressed = wrapper.get('section[aria-labelledby="attention-heading"]').findAll('button[aria-pressed="true"]')
 
-    await button(wrapper, 'Unassigned open 8').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ view: 'Unassigned' })
+    expect(pressed.map((b) => b.text())).toEqual([expect.stringContaining('High priority open')])
+  })
+
+  it('an assignee quick filter (open and in progress, as it counts) narrows the list, and toggles off', async () => {
+    const { wrapper, router } = await mountTickets('/projects/SUP/tickets?view=Unassigned')
 
     const dana = wrapper.get('button[aria-label="Dana Lee: 5 active, 2 high priority"]')
     await dana.trigger('click')
@@ -135,19 +120,10 @@ describe('TicketsView', () => {
     expect(router.currentRoute.value.query).toEqual({ view: 'Unassigned' })
   })
 
-  it('the sprint filter is kept in the URL and sent to the API', async () => {
-    const { wrapper, router } = await mountTickets()
-    const sprint = wrapper.findAll('select').find((s) => s.findAll('option').some((o) => o.text() === 'Backlog'))!
-
-    await sprint.setValue('none')
-    await flushPromises()
-
-    expect(router.currentRoute.value.query).toEqual({ sprint: 'none' })
-    expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ sprint: 'none' }), expect.anything())
-  })
-
   it('offers the project’s customers; picking one is kept in the URL and sent to the API', async () => {
-    const customers = vi.spyOn(projectsApi, 'customers').mockResolvedValue([{ name: 'Maria Garcia', email: 'Maria@Northwind.example', ticketCount: 3, activeCount: 1 }])
+    const customers = vi
+      .spyOn(projectsApi, 'customers')
+      .mockResolvedValue([{ name: 'Maria Garcia', email: 'Maria@Northwind.example', ticketCount: 3, activeCount: 1 }])
     const { wrapper, router } = await mountTickets()
     const customer = wrapper.findAll('select').find((s) => s.findAll('option').some((o) => o.text() === 'Any customer'))!
 
@@ -158,7 +134,10 @@ describe('TicketsView', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ customer: 'Maria@Northwind.example' })
-    expect(ticketsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ customer: 'Maria@Northwind.example', project: 'SUP' }), expect.anything())
+    expect(ticketsApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customer: 'Maria@Northwind.example', project: 'SUP' }),
+      expect.anything(),
+    )
     expect(button(wrapper, 'Clear all filters').exists()).toBe(true)
   })
 
@@ -172,16 +151,69 @@ describe('TicketsView', () => {
 
     expect(dashboardApi.summary).toHaveBeenCalledTimes(2)
   })
+})
 
-  it('a row outside the active sprint offers "Add to active sprint", which saves the sprint', async () => {
-    const update = vi.spyOn(ticketsApi, 'update').mockResolvedValue(makeTicket({ id: 5, sprintId: 2, sprintName: 'Sprint 2', version: 2 }))
+describe('TicketsView: triage helpers', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    localStorage.clear()
+    vi.spyOn(projectsApi, 'list').mockResolvedValue([project])
+    vi.spyOn(dashboardApi, 'summary').mockResolvedValue(summary)
+    vi.spyOn(dashboardApi, 'team').mockResolvedValue(['Dana Lee'])
+    vi.spyOn(ticketsApi, 'list').mockResolvedValue({
+      items: [makeTicket({ id: 5, responseState: 'Overdue' }), makeTicket({ id: 6, responseState: 'OnTrack' })],
+      totalCount: 2,
+      page: 1,
+      pageSize: 25,
+    })
+  })
+
+  const chips = (wrapper: Awaited<ReturnType<typeof mountTickets>>['wrapper']) =>
+    wrapper
+      .get('[role="group"][aria-label="Status"]')
+      .findAll('button')
+      .map((b) => b.text().replace(/\s+/g, ' '))
+
+  it('counts the tickets on each status chip', async () => {
+    const { wrapper } = await mountTickets('/projects/SUP/tickets?status=Resolved')
+
+    expect(chips(wrapper)).toEqual(['All statuses 60', 'Open 11', 'In progress 12', 'Resolved 14', 'Closed 23'])
+  })
+
+  it('drops the counts while another filter narrows the list, as they would not match it', async () => {
+    const { wrapper } = await mountTickets('/projects/SUP/tickets?priority=High')
+
+    expect(chips(wrapper)).toEqual(['All statuses', 'Open', 'In progress', 'Resolved', 'Closed'])
+  })
+
+  it('tints only the overdue row', async () => {
     const { wrapper } = await mountTickets()
-    expect(wrapper.text()).toContain('Backlog')
+    const rows = wrapper.findAll('tbody tr')
 
-    await wrapper.get('button[aria-label="Add SUP-5 to the active sprint"]').trigger('click')
+    expect(rows[0]!.classes()).toContain('bg-overdue-bg/50')
+    expect(rows[1]!.classes()).not.toContain('bg-overdue-bg/50')
+  })
+
+  it('a customer’s name lists that customer’s tickets', async () => {
+    const { wrapper, router } = await mountTickets('/projects/SUP/tickets?priority=High')
+
+    await wrapper.get('tbody tr a[title^="All tickets from"]').trigger('click')
     await flushPromises()
 
-    expect(update).toHaveBeenCalledWith(5, { sprintId: 2 }, 1)
-    expect(wrapper.find('button[aria-label="Add SUP-5 to the active sprint"]').exists()).toBe(false)
+    expect(router.currentRoute.value.params.key).toBe('SUP')
+    expect(router.currentRoute.value.query).toEqual({ customer: makeTicket().customerEmail })
+  })
+
+  it('N opens the New ticket dialog and / goes to the search box', async () => {
+    const { wrapper } = await mountTickets()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }))
+    expect(document.activeElement).toBe(wrapper.get('input[type="search"]').element)
+
+    ;(document.activeElement as HTMLElement).blur()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n' }))
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Create ticket')
   })
 })

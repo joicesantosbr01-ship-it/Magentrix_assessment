@@ -11,7 +11,12 @@ import { LABEL_MESSAGE, MAX_LABELS, normalizeLabel } from '@/utils/validation'
  */
 const model = defineModel<string[]>({ required: true })
 
-const { suggestions = [], disabled = false, busy = false, error } = defineProps<{
+const {
+  suggestions = [],
+  disabled = false,
+  busy = false,
+  error,
+} = defineProps<{
   suggestions?: readonly string[]
   disabled?: boolean
   /** A change is saving: the box keeps focus (so keyboard users keep their place); changes made now follow it. */

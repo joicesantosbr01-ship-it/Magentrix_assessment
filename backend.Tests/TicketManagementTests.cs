@@ -136,6 +136,33 @@ public class TicketManagementTests : ApiTestBase
         Assert.Equal(created.CreatedAt.AddHours(4), updated!.ResponseDueAt);
     }
 
+    [Theory]
+    // Answered in time (10h of 24h): a later, stricter priority must not turn it into a miss.
+    [InlineData("Medium", "High", 10, true, "Met")]
+    // Answered late (5h of 4h): a later, softer priority must not erase the miss.
+    [InlineData("High", "Low", 5, true, "Missed")]
+    // Unanswered but already past the deadline: lowering the priority must not erase that either.
+    [InlineData("High", "Low", 5, false, "Overdue")]
+    public async Task Changing_priority_does_not_rewrite_a_settled_response_target(
+        string from, string to, int hours, bool answered, string expected)
+    {
+        var created = await Client.CreateAsync(TicketApi.NewTicket(priority: from));
+        Factory.Clock.Advance(TimeSpan.FromHours(hours));
+        var version = 1;
+        if (answered)
+        {
+            (await Client.PatchTicketAsync(created.Id, new { status = "InProgress", version })).EnsureSuccessStatusCode();
+            version++;
+        }
+
+        var response = await Client.PatchTicketAsync(created.Id, new { priority = to, version });
+
+        var updated = await ReadAsync<TicketResponse>(response);
+        Assert.Equal(to, updated!.Priority.ToString());
+        Assert.Equal(created.ResponseDueAt, updated.ResponseDueAt);
+        Assert.Equal(expected, updated.ResponseState.ToString());
+    }
+
     [Fact]
     public async Task Empty_assignee_unassigns_the_ticket()
     {

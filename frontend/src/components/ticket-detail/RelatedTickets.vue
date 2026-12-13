@@ -5,12 +5,12 @@ import TicketStub from '@/components/tickets/TicketStub.vue'
 import { isAbortError } from '@/api/client'
 import { ticketsApi } from '@/api/tickets'
 import { sameCustomerEmail } from '@/composables/useListQuery'
-import { useTicketLink } from '@/composables/useTicketLink'
+import { customerTicketsLink, useTicketLink } from '@/composables/useTicketLink'
 import { useTicketsStore } from '@/stores/tickets'
 import type { Ticket } from '@/types/ticket'
 import { formatDate } from '@/utils/format'
 
-/** Other tickets from the same customer (the same email, ignoring case) in this project, with a link to all of them. */
+/** Other tickets from the same customer (the same email, ignoring case)  in this project, with a link to all of them. */
 const { ticketId, email, projectKey } = defineProps<{ ticketId: number; email: string; projectKey: string }>()
 
 const ticketLink = useTicketLink()
@@ -35,7 +35,11 @@ async function load(quiet = false) {
   }
 }
 
-watch(() => [ticketId, email, projectKey], () => load(), { immediate: true })
+watch(
+  () => [ticketId, email, projectKey],
+  () => load(),
+  { immediate: true },
+)
 // Like everywhere else, a ticket waiting out its delete Undo window is hidden; confirmed changes reload the list.
 const tickets = useTicketsStore()
 const shown = computed(() => related.value.filter((t) => !tickets.isPendingDelete(t.id)))
@@ -51,7 +55,10 @@ const hiddenCount = computed(() => {
   return ids.size
 })
 const shownTotal = computed(() => Math.max(0, total.value - hiddenCount.value))
-watch(() => tickets.revision, () => load(true))
+watch(
+  () => tickets.revision,
+  () => load(true),
+)
 onScopeDispose(() => controller?.abort())
 </script>
 
@@ -64,10 +71,7 @@ onScopeDispose(() => controller?.abort())
     <p v-else-if="shown.length === 0 && shownTotal <= 1" class="text-xs text-ink-faint">None. This is their only ticket.</p>
     <ul v-else-if="shown.length > 0" class="flex flex-col gap-1">
       <li v-for="t in shown" :key="t.id">
-        <RouterLink
-          :to="ticketLink(t)"
-          class="flex items-center gap-2.5 rounded-(--radius-control) py-1.5 text-sm no-underline hover:bg-lane"
-        >
+        <RouterLink :to="ticketLink(t)" class="flex items-center gap-2.5 rounded-(--radius-control) py-1.5 text-sm no-underline hover:bg-lane">
           <TicketStub :ticket-key="t.key" :priority="t.priority" size="row" />
           <span class="min-w-0 flex-1 truncate text-ink">{{ t.title }}</span>
           <StatusBadge :status="t.status" />
@@ -77,7 +81,7 @@ onScopeDispose(() => controller?.abort())
     </ul>
     <RouterLink
       v-if="state === 'ready' && shownTotal >= 2"
-      :to="{ name: 'tickets', params: { key: projectKey }, query: { customer: email } }"
+      :to="customerTicketsLink({ projectKey, customerEmail: email })"
       class="self-start text-sm text-brand-800 hover:underline"
     >
       All {{ shownTotal }} tickets from this customer

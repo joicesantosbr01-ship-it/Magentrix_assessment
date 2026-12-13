@@ -6,24 +6,18 @@ import { autoScrollForElements, autoScrollWindowForElements } from '@atlaskit/pr
 import type { TicketStatus } from '@/types/ticket'
 
 /**
- * Drag and drop for tickets, on the board (between status columns) and the backlog (between sprints).
+ * Drag and drop for tickets between the status columns of the board.
  * This is the only file that imports the drag library, so components depend on these few functions
  * and the library could be swapped without touching them.
  *
  * The library builds on the browser's own drag and drop and never moves DOM nodes: a drop only
- * reports "ticket X on list Y at position N", and the stores do the rest.
+ * reports "ticket X on column Y at position N", and the store does the rest.
  */
-export type DropTarget = { kind: 'status'; status: TicketStatus } | { kind: 'sprint'; list: number | 'backlog' }
-
 const TICKET = 'ticket'
 
-function keyOf(target: DropTarget): string {
-  return target.kind === 'status' ? `status:${target.status}` : `sprint:${target.list}`
-}
-
-/** The ticket being dragged, and the list and position the pointer is over. Shared by every list on the page. */
+/** The ticket being dragged, and the column and position the pointer is over. Shared by every column. */
 const draggingId = shallowRef<number | null>(null)
-const over = shallowRef<{ key: string; index: number } | null>(null)
+const over = shallowRef<{ status: TicketStatus; index: number } | null>(null)
 
 function isTicket(data: Record<string, unknown>): boolean {
   return data.type === TICKET
@@ -81,21 +75,21 @@ export function useDraggableTicket(element: ElementRef, ticketId: () => number, 
 }
 
 /** Makes `element` (the list of tickets) a place to drop one. `isOver` and `dropIndex` drive the highlight and the insertion line. */
-export function useDropList(element: ElementRef, target: () => DropTarget) {
+export function useDropList(element: ElementRef, status: () => TicketStatus) {
   watch(
     element,
     (node, _previous, onCleanup) => {
       if (!node) return
-      const track = (index: unknown) => (over.value = { key: keyOf(target()), index: Number(index) })
+      const track = (index: unknown) => (over.value = { status: status(), index: Number(index) })
       onCleanup(
         dropTargetForElements({
           element: node,
           canDrop: ({ source }) => isTicket(source.data),
-          getData: ({ input }) => ({ target: target(), index: indexAt(node, input.clientY) }),
+          getData: ({ input }) => ({ status: status(), index: indexAt(node, input.clientY) }),
           onDragEnter: ({ self }) => track(self.data.index),
           onDrag: ({ self }) => track(self.data.index),
           onDragLeave: () => {
-            if (over.value?.key === keyOf(target())) over.value = null
+            if (over.value?.status === status()) over.value = null
           },
           onDrop: () => (over.value = null),
         }),
@@ -104,7 +98,7 @@ export function useDropList(element: ElementRef, target: () => DropTarget) {
     { immediate: true },
   )
 
-  const isOver = computed(() => over.value?.key === keyOf(target()))
+  const isOver = computed(() => over.value?.status === status())
   return { isOver, dropIndex: computed(() => (isOver.value ? over.value!.index : -1)) }
 }
 
@@ -112,7 +106,7 @@ export function useDropList(element: ElementRef, target: () => DropTarget) {
  * Calls `onDrop` when a ticket is dropped on a list. A release outside every list, or Escape, is not
  * reported: the ticket simply stays where it was.
  */
-export function useTicketDropMonitor(onDrop: (ticketId: number, target: DropTarget, index: number) => void) {
+export function useTicketDropMonitor(onDrop: (ticketId: number, status: TicketStatus, index: number) => void) {
   const stop = monitorForElements({
     canMonitor: ({ source }) => isTicket(source.data),
     onDrop({ source, location }) {
@@ -120,7 +114,7 @@ export function useTicketDropMonitor(onDrop: (ticketId: number, target: DropTarg
       draggingId.value = null
       over.value = null
       if (!list) return
-      onDrop(Number(source.data.ticketId), list.data.target as DropTarget, Number(list.data.index))
+      onDrop(Number(source.data.ticketId), list.data.status as TicketStatus, Number(list.data.index))
     },
   })
   onScopeDispose(stop)
@@ -138,8 +132,4 @@ export function useDragAutoScroll(element?: ElementRef) {
     },
     { immediate: true },
   )
-}
-
-export function useIsDraggingTicket() {
-  return computed(() => draggingId.value !== null)
 }

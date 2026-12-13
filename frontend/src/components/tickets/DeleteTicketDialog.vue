@@ -16,9 +16,7 @@ const open = computed({
 })
 
 const message = computed(() =>
-  ticket.value
-    ? `“${ticket.value.title}” and its comments and history will be deleted. You can undo this for ${UNDO_WINDOW_MS / 1000} seconds.`
-    : '',
+  ticket.value ? `“${ticket.value.title}” and its comments and history will be deleted. You can undo this for ${UNDO_WINDOW_MS / 1000} seconds.` : '',
 )
 
 function confirm() {

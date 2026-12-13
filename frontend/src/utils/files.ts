@@ -1,7 +1,22 @@
 /** The same limits the API enforces (backend/Contracts/AttachmentContracts.cs), checked before uploading. */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 export const MAX_FILES_PER_TICKET = 10
-export const ACCEPTED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.txt', '.log', '.csv', '.md', '.json', '.docx', '.xlsx', '.zip'] as const
+export const ACCEPTED_EXTENSIONS = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.pdf',
+  '.txt',
+  '.log',
+  '.csv',
+  '.md',
+  '.json',
+  '.docx',
+  '.xlsx',
+  '.zip',
+] as const
 export const ACCEPTED_SUMMARY = 'Images, PDF, text, CSV, JSON, Word, Excel or ZIP, up to 5 MB each'
 
 /** "812 B", "14 KB", "2.4 MB". */

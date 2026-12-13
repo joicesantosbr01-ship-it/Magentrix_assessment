@@ -4,8 +4,7 @@ using SupportDashboard.Api.Services;
 namespace SupportDashboard.Api.Data;
 
 /// <summary>
-/// Fills an empty database with three projects, their sprints and about 80 realistic tickets spread over
-/// the last two weeks.
+/// Fills an empty database with three projects and about 80 realistic tickets spread over the last two weeks.
 /// Dates are relative to "now", so whenever the app is started the dashboard has fresh unreviewed,
 /// overdue and due-soon work to show. A fixed random seed keeps the data the same between runs.
 /// History is built through the same rules the API uses (status changes and comments set the first
@@ -117,27 +116,12 @@ public static class SeedData
         var technical = new Project { Key = "TECH", Name = "Technical", CreatedAt = now.AddDays(-60) };
         var accounts = new Project { Key = "ACCT", Name = "Accounts", CreatedAt = now.AddDays(-45) };
 
-        // Most tickets are estimated; a few are left without points, as in a real backlog.
-        var estimates = new Random(13);
-        int[] sizes = [1, 2, 2, 3, 3, 3, 5, 5, 8, 13];
         foreach (var ticket in tickets)
         {
             ticket.Project = ProjectFor(ticket.Title, billing, technical, accounts);
-            ticket.StoryPoints = estimates.NextDouble() < 0.12 ? null : sizes[estimates.Next(sizes.Length)];
             ticket.Type = TypeFor(ticket.Title);
             ticket.Labels = LabelsFor(ticket.Title);
         }
-
-        PlanSprints(billing, tickets, now, running: true,
-            activeGoal: "Clear the refund and invoice queue before month end",
-            plannedGoal: "Self-service billing changes");
-        PlanSprints(technical, tickets, now, running: true,
-            activeGoal: "Stabilise webhooks and exports after the last release",
-            plannedGoal: "Performance of the afternoon peak");
-        // Accounts has only a planned sprint, so the "no active sprint" board and the Start flow are visible on first run.
-        PlanSprints(accounts, tickets, now, running: false,
-            activeGoal: null,
-            plannedGoal: "Sign-in problems: SSO, two-factor and password resets");
 
         db.Projects.AddRange(billing, technical, accounts);
         db.Tickets.AddRange(tickets);
@@ -194,103 +178,6 @@ public static class SeedData
         }
 
         return AccountWords.Any(lower.Contains) ? accounts : technical;
-    }
-
-    /// <summary>
-    /// Gives a project a finished sprint, a running one and a planned one (or only a planned one), and leaves the
-    /// rest in the backlog. Sprint dates are relative to now so "days left" always reads sensibly.
-    /// </summary>
-    private static void PlanSprints(Project project, List<Ticket> all, DateTime now, bool running, string? activeGoal, string plannedGoal)
-    {
-        var today = DateOnly.FromDateTime(now);
-        var mine = all.Where(t => t.Project == project).OrderBy(t => t.CreatedAt).ToList();
-        var done = mine.Where(t => t.Status is TicketStatus.Resolved or TicketStatus.Closed).ToList();
-        var open = mine.Where(t => t.Status is TicketStatus.Open or TicketStatus.InProgress).OrderByDescending(t => t.CreatedAt).ToList();
-        var number = 1;
-
-        Sprint Add(SprintState state, string? goal, DateOnly? start, DateOnly? end, IEnumerable<Ticket> tickets, DateTime? completedAt = null)
-        {
-            var sprint = new Sprint
-            {
-                Project = project,
-                Name = $"Sprint {number++}",
-                Goal = goal,
-                StartDate = start,
-                EndDate = end,
-                State = state,
-                CreatedAt = now.AddDays(-30 + number),
-                CompletedAt = completedAt,
-            };
-            foreach (var ticket in tickets)
-            {
-                ticket.Sprint = sprint;
-            }
-
-            project.Sprints.Add(sprint);
-            return sprint;
-        }
-
-        if (running)
-        {
-            // The oldest finished work went out in the previous sprint. Their history is moved back into that sprint:
-            // each is finished (first Resolved or Closed) one by one after its first day, so the burndown starts at the
-            // total in any time zone, and has no activity after it was completed, so the burndown reaches zero.
-            var completedStart = today.AddDays(-24).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            var completedAt = now.AddDays(-10);
-            var firstDay = completedStart.AddDays(1);
-            var finished = done.Take(done.Count / 2).OrderBy(FirstDone).ToList();
-            for (var i = 0; i < finished.Count; i++)
-            {
-                var ticket = finished[i];
-                var finishedBy = firstDay + (completedAt - firstDay) * (i + 1) / (finished.Count + 1);
-                // Later work after the first Resolved (closing, a follow-up) keeps its gap but must end by completion.
-                var shift = Math.Max(Math.Max(0, (FirstDone(ticket) - finishedBy).Ticks), (ticket.UpdatedAt - completedAt).Ticks);
-                if (shift > 0)
-                {
-                    ShiftBack(ticket, TimeSpan.FromTicks(shift));
-                }
-            }
-            Add(SprintState.Completed, "Catch up on the older backlog", today.AddDays(-24), today.AddDays(-10),
-                finished, completedAt: completedAt);
-
-            // The running sprint holds recent work finished since it started and most of what is in flight.
-            var activeStart = today.AddDays(-9);
-            var activeStartUtc = activeStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            var inFlight = open.Take(Math.Max(3, open.Count / 2)).ToList();
-            var finishedRecently = done.Skip(done.Count / 2)
-                .Where(t => t.Events.Where(e => e.Field == TicketFields.Status).All(e => e.CreatedAt >= activeStartUtc))
-                .Take(6);
-            Add(SprintState.Active, activeGoal, activeStart, today.AddDays(5), finishedRecently.Concat(inFlight));
-
-            Add(SprintState.Planned, plannedGoal, null, null, open.Skip(inFlight.Count).Take(2));
-        }
-        else
-        {
-            Add(SprintState.Planned, plannedGoal, null, null, open.Take(4));
-        }
-    }
-
-    /// <summary>When a finished ticket was first moved to Resolved or Closed.</summary>
-    private static DateTime FirstDone(Ticket ticket) => ticket.Events
-        .Where(e => e.Field == TicketFields.Status && e.ToValue is nameof(TicketStatus.Resolved) or nameof(TicketStatus.Closed))
-        .Min(e => e.CreatedAt);
-
-    /// <summary>Moves a ticket's whole history earlier, keeping every gap (and so its response state) as it was.</summary>
-    private static void ShiftBack(Ticket ticket, TimeSpan by)
-    {
-        ticket.CreatedAt -= by;
-        ticket.UpdatedAt -= by;
-        ticket.ResponseDueAt -= by;
-        ticket.FirstResponseAt -= by;
-        foreach (var e in ticket.Events)
-        {
-            e.CreatedAt -= by;
-        }
-
-        foreach (var c in ticket.Comments)
-        {
-            c.CreatedAt -= by;
-        }
     }
 
     /// <summary>Hand-made tickets that guarantee every tile and badge has an example.</summary>

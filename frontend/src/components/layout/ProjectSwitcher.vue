@@ -4,9 +4,10 @@ import { useRoute } from 'vue-router'
 import CreateProjectDialog from '@/components/projects/CreateProjectDialog.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useProjectsStore } from '@/stores/projects'
+import { projectColour } from '@/utils/projectColour'
 
 /**
- * Shows the current project and lists the others. Choosing one opens the same page (Board, Backlog
+ * Shows the current project and lists the others. Choosing one opens the same page (Board
  * or Tickets) in that project. Arrow keys move through the list, Escape closes it.
  */
 const projects = useProjectsStore()
@@ -66,7 +67,10 @@ function onDocumentPointerDown(event: PointerEvent) {
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
-watch(() => route.fullPath, () => close())
+watch(
+  () => route.fullPath,
+  () => close(),
+)
 
 function startCreating() {
   close()
@@ -102,7 +106,7 @@ function startCreating() {
       <p v-if="projects.status === 'loading'" class="px-3 py-2 text-sm text-ink-muted">Loading projects…</p>
       <p v-else-if="projects.status === 'error'" class="px-3 py-2 text-sm text-high-fg">Couldn't load projects.</p>
       <RouterLink
-        v-for="project in projects.list"
+        v-for="project in [projects.everything, ...projects.list]"
         :key="project.key"
         role="menuitem"
         :to="{ name: projects.lastPage, params: { key: project.key } }"
@@ -112,10 +116,13 @@ function startCreating() {
           project.key === projects.currentKey && 'bg-brand-50',
         ]"
       >
-        <span class="w-12 shrink-0 font-display text-sm font-bold text-brand-800">{{ project.key }}</span>
+        <span class="w-12 shrink-0 font-display text-sm font-bold text-brand-800">
+          <AppIcon v-if="project.key === projects.everything.key" name="folder" :size="18" />
+          <span v-else :style="{ color: projectColour(project.key) }" data-project-key>{{ project.key }}</span>
+        </span>
         <span class="flex min-w-0 flex-1 flex-col leading-snug">
           <span class="truncate font-semibold">{{ project.name }}</span>
-          <span class="truncate text-xs text-ink-muted">{{ project.activeSprintName ?? 'No active sprint' }}</span>
+          <span class="truncate text-xs text-ink-muted">{{ project.activeTickets }} open or in progress</span>
         </span>
         <AppIcon v-if="project.key === projects.currentKey" name="check" :size="16" class="text-brand-700" label="Current project" />
       </RouterLink>
@@ -135,7 +142,7 @@ function startCreating() {
           class="flex items-center gap-2 rounded-(--radius-control) px-2.5 py-2 font-semibold text-ink-soft no-underline hover:bg-brand-50 focus-visible:bg-brand-50"
         >
           <AppIcon name="list" :size="16" />
-          All projects
+          Project list
         </RouterLink>
       </div>
     </div>

@@ -2,13 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
-import {
-  DEFAULT_LIST_QUERY,
-  parseListQuery,
-  toRouteQuery,
-  useListQuery,
-  SEARCH_DEBOUNCE_MS,
-} from '@/composables/useListQuery'
+import { DEFAULT_LIST_QUERY, parseListQuery, toRouteQuery, useListQuery, SEARCH_DEBOUNCE_MS } from '@/composables/useListQuery'
 import type { TicketListQuery } from '@/types/ticket'
 
 describe('parseListQuery', () => {
@@ -28,13 +22,11 @@ describe('parseListQuery', () => {
         sortDir: 'Asc',
         page: '3',
         pageSize: '50',
-        sprint: 'Active',
         project: 'BILL',
       }),
     ).toEqual<TicketListQuery>({
       // The project is never read from the query string: it comes from the route.
       project: null,
-      sprint: 'active',
       status: ['Open', 'InProgress'],
       priority: ['High'],
       type: [],
@@ -76,7 +68,6 @@ describe('toRouteQuery', () => {
   it('round-trips through the URL', () => {
     const query: TicketListQuery = {
       project: null,
-      sprint: '12',
       status: ['Open', 'Resolved'],
       priority: ['High', 'Low'],
       type: ['Bug'],

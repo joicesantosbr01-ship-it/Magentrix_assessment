@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Linq.Expressions;
+using System.Text.RegularExpressions;
 using SupportDashboard.Api.Contracts;
 using SupportDashboard.Api.Data;
 using SupportDashboard.Api.Domain;
@@ -11,7 +13,6 @@ public sealed class TicketRow
     public required Ticket Ticket { get; init; }
     public bool HasActivity { get; init; }
     public required string ProjectKey { get; init; }
-    public string? SprintName { get; init; }
     public int AttachmentCount { get; init; }
 }
 
@@ -21,33 +22,17 @@ public sealed class TicketRow
 /// </summary>
 public static class TicketQueries
 {
+    private static readonly Regex TicketKey = new("^([a-z]{2,6})-([0-9]{1,9})$", RegexOptions.CultureInvariant);
+
     public static IQueryable<TicketRow> Project(IQueryable<Ticket> tickets) =>
         tickets.Select(t => new TicketRow
         {
             Ticket = t,
             HasActivity = t.Comments.Any() ||
-                t.Events.Any(e => e.Field != TicketFields.Created && e.Field != TicketFields.Sprint && e.Field != TicketFields.StoryPoints),
+                t.Events.Any(e => e.Field != TicketFields.Created),
             ProjectKey = t.Project!.Key,
-            SprintName = t.Sprint != null ? t.Sprint.Name : null,
             AttachmentCount = t.Attachments.Count(),
         });
-
-    /// <summary>Narrows to a sprint id, the project's active sprint, or the backlog; null when the value is not one of those.</summary>
-    public static IQueryable<Ticket>? InSprint(IQueryable<Ticket> tickets, string sprint)
-    {
-        var value = sprint.Trim();
-        if (string.Equals(value, TicketListQuery.NoSprint, StringComparison.OrdinalIgnoreCase))
-        {
-            return tickets.Where(t => t.SprintId == null);
-        }
-
-        if (string.Equals(value, TicketListQuery.ActiveSprint, StringComparison.OrdinalIgnoreCase))
-        {
-            return tickets.Where(t => t.Sprint != null && t.Sprint.State == SprintState.Active);
-        }
-
-        return int.TryParse(value, out var id) && id > 0 ? tickets.Where(t => t.SprintId == id) : null;
-    }
 
     public static IQueryable<Ticket> Filter(IQueryable<Ticket> tickets, TicketListQuery query, DateTime now)
     {
@@ -99,7 +84,14 @@ public static class TicketQueries
         {
             // Both sides use the same Unicode-aware lower-casing; SQLite's lower() would leave "É" or "Ä" as they are.
             var term = query.Search.Trim().ToLowerInvariant();
+
+            // "BILL-12", as shown on every ticket, also finds that ticket. No number is 0, so other text matches no key.
+            var key = TicketKey.Match(term);
+            var keyProject = key.Success ? key.Groups[1].Value.ToUpperInvariant() : string.Empty;
+            var keyNumber = key.Success ? int.Parse(key.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+
             tickets = tickets.Where(t =>
+                (t.Id == keyNumber && t.Project!.Key == keyProject) ||
                 SupportDbContext.UnicodeLower(t.Title).Contains(term) ||
                 SupportDbContext.UnicodeLower(t.Description).Contains(term) ||
                 SupportDbContext.UnicodeLower(t.CustomerName).Contains(term) ||
@@ -114,7 +106,7 @@ public static class TicketQueries
         TicketView.Unreviewed => tickets.Where(t =>
             t.Status == TicketStatus.Open &&
             !t.Comments.Any() &&
-            !t.Events.Any(e => e.Field != TicketFields.Created && e.Field != TicketFields.Sprint && e.Field != TicketFields.StoryPoints)),
+            !t.Events.Any(e => e.Field != TicketFields.Created)),
         TicketView.Overdue => tickets.Where(t =>
             t.FirstResponseAt == null &&
             (t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress) &&

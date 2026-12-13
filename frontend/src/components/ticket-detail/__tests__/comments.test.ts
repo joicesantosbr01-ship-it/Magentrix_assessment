@@ -58,13 +58,22 @@ describe('ActivityTimeline', () => {
     expect(wrapper.findAll('ol > li')).toHaveLength(3)
     expect(wrapper.text().replace(/\s+/g, ' ')).toContain('Alex Morgan changed priority from Medium to High')
 
-    await wrapper.findAll('button').find((b) => b.text().startsWith('Comments'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().startsWith('Comments'))!
+      .trigger('click')
     expect(wrapper.findAll('ol > li')).toHaveLength(1)
 
-    await wrapper.findAll('button').find((b) => b.text().startsWith('Changes'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().startsWith('Changes'))!
+      .trigger('click')
     expect(wrapper.findAll('ol > li')).toHaveLength(2)
 
-    await wrapper.findAll('button').find((b) => b.text().startsWith('All'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().startsWith('All'))!
+      .trigger('click')
     expect(wrapper.findAll('ol > li')).toHaveLength(3)
   })
 })

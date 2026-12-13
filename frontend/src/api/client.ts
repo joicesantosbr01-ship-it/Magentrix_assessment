@@ -6,7 +6,12 @@ interface ProblemDetails {
   detail?: string
   status?: number
   errors?: Record<string, string[]>
+  /** A stable reason for a 409 (see ApiError.isStaleVersion); the wording of title and detail can change. */
+  code?: string
 }
+
+/** The `code` the API gives a 409 caused by an out-of-date version (other 409s are rules, e.g. a project key already in use). */
+const STALE_VERSION_CODE = 'stale_version'
 
 /**
  * Every failed request becomes an ApiError, so callers can branch on `status` (0 = network failure)
@@ -16,21 +21,33 @@ export class ApiError extends Error {
   readonly status: number
   readonly title: string
   readonly fieldErrors: Readonly<Record<string, string>>
+  readonly code: string | undefined
 
-  constructor(status: number, title: string, detail?: string, fieldErrors: Record<string, string> = {}) {
+  constructor(status: number, title: string, detail?: string, fieldErrors: Record<string, string> = {}, code?: string) {
     super(detail || title)
     this.name = 'ApiError'
     this.status = status
     this.title = title
     this.fieldErrors = fieldErrors
+    this.code = code
   }
 
   get isNetworkError() {
     return this.status === 0
   }
 
+  /** No clear answer: the network dropped or the server failed part way, so the request may have gone through. */
+  get isUnanswered() {
+    return this.status === 0 || this.status >= 500
+  }
+
   get isConflict() {
     return this.status === 409
+  }
+
+  /** The edit was based on an older copy: reloading and trying again is the way forward. */
+  get isStaleVersion() {
+    return this.status === 409 && this.code === STALE_VERSION_CODE
   }
 
   get isNotFound() {
@@ -70,6 +87,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     problem.title || response.statusText || 'Request failed',
     problem.detail || firstFieldError,
     fieldErrors,
+    problem.code,
   )
 }
 
@@ -84,7 +102,10 @@ async function request<T>(method: string, path: string, body?: unknown, options:
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
-      headers: body === undefined || body instanceof FormData ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers:
+        body === undefined || body instanceof FormData
+          ? { Accept: 'application/json' }
+          : { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       signal: options.signal,
       keepalive: options.keepalive,

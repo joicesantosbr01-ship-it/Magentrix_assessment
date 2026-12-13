@@ -34,10 +34,6 @@ public class Ticket
     public int ProjectId { get; set; }
     public Project? Project { get; set; }
 
-    /// <summary>Null means the ticket is in its project's backlog.</summary>
-    public int? SprintId { get; set; }
-    public Sprint? Sprint { get; set; }
-
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public TicketStatus Status { get; set; } = TicketStatus.Open;
@@ -49,9 +45,6 @@ public class Ticket
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;
     public string? Assignee { get; set; }
-
-    /// <summary>The estimate, 1 to 100; null until someone estimates the ticket.</summary>
-    public int? StoryPoints { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

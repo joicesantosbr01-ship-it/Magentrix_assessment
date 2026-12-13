@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SupportDashboard.Api.Contracts;
 
 public static class ProjectRules
@@ -7,17 +9,20 @@ public static class ProjectRules
     public const int KeyMin = 2;
     public const int KeyMax = 6;
 
+    /// <summary>The key of the frontend's "all projects" view; no project can use it.</summary>
+    public const string ReservedKey = "ALL";
+
     public const string NameMessage = "Name is required (3–60 characters).";
     public const string KeyMessage = "Key must be 2–6 letters.";
+    public const string ReservedKeyMessage = "ALL is reserved for the all-projects view.";
 }
 
-/// <summary>ActiveTickets counts Open and In Progress tickets; ActiveSprintName is null when no sprint is running.</summary>
+/// <summary>ActiveTickets counts Open and In Progress tickets.</summary>
 public sealed record ProjectResponse(
     int Id,
     string Key,
     string Name,
     int ActiveTickets,
-    string? ActiveSprintName,
     DateTime CreatedAt);
 
 /// <summary>
@@ -26,6 +31,7 @@ public sealed record ProjectResponse(
 /// </summary>
 public sealed record CustomerSummary(string Name, string Email, int TicketCount, int ActiveCount);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class CreateProjectRequest
 {
     public string? Name { get; init; }

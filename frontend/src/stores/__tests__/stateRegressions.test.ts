@@ -15,11 +15,10 @@ import { useToastStore } from '@/stores/toasts'
 import { makeTicket } from '@/test/factories'
 import type { DashboardSummary, PagedResult, Ticket, TicketListQuery, TicketStatus } from '@/types/ticket'
 
-const SPRINT = 7
-const NO_FILTERS: BoardFilters = { search: '', priority: [], assignee: null }
+const NO_FILTERS: BoardFilters = { search: '', priority: [], type: [], label: null, assignee: null }
 
-function sprintTicket(id: number, status: TicketStatus, overrides: Partial<Ticket> = {}) {
-  return makeTicket({ id, status, sprintId: SPRINT, sprintName: 'Sprint 1', version: 1, ...overrides })
+function boardTicket(id: number, status: TicketStatus, overrides: Partial<Ticket> = {}) {
+  return makeTicket({ id, status, version: 1, ...overrides })
 }
 
 function page(items: Ticket[], totalCount = items.length): PagedResult<Ticket> {
@@ -33,7 +32,7 @@ function mockColumns(byStatus: Partial<Record<TicketStatus, Ticket[]>>) {
 async function loadedBoard(byStatus: Partial<Record<TicketStatus, Ticket[]>>, filters = NO_FILTERS) {
   mockColumns(byStatus)
   const board = useBoardStore()
-  await board.load('SUP', SPRINT, filters)
+  await board.load('SUP', filters)
   return board
 }
 
@@ -91,7 +90,7 @@ describe('Undo of a delete after the list changed', () => {
 describe('board: Undo of a delete', () => {
   it('brings the card back even if another change was confirmed during the Undo window', async () => {
     vi.useFakeTimers()
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open'), sprintTicket(2, 'Open'), sprintTicket(3, 'Open')] })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open'), boardTicket(2, 'Open'), boardTicket(3, 'Open')] })
     const tickets = useTicketsStore()
     vi.spyOn(ticketsApi, 'delete').mockResolvedValue(undefined)
 
@@ -109,8 +108,8 @@ describe('board: Undo of a delete', () => {
 
 describe('board: keeping columns in step', () => {
   it('moves a card whose status changed in the side panel while a search is active', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open'), sprintTicket(2, 'Open')] }, { ...NO_FILTERS, search: 'login' })
-    vi.spyOn(ticketsApi, 'update').mockResolvedValue(sprintTicket(1, 'Resolved', { version: 2 }))
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open'), boardTicket(2, 'Open')] }, { ...NO_FILTERS, search: 'login' })
+    vi.spyOn(ticketsApi, 'update').mockResolvedValue(boardTicket(1, 'Resolved', { version: 2 }))
 
     await useTicketsStore().updateTicket(1, { status: 'Resolved' })
     await nextTick()
@@ -121,9 +120,9 @@ describe('board: keeping columns in step', () => {
   })
 
   it('moves the card after Reload finds it changed by someone else, and a later move leaves no copy behind', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open')] })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open')] })
     const tickets = useTicketsStore()
-    vi.spyOn(ticketsApi, 'get').mockResolvedValue(sprintTicket(1, 'Closed', { version: 2 }))
+    vi.spyOn(ticketsApi, 'get').mockResolvedValue(boardTicket(1, 'Closed', { version: 2 }))
 
     await tickets.fetchTicket(1)
     await nextTick()
@@ -137,10 +136,10 @@ describe('board: keeping columns in step', () => {
   })
 
   it('a move uses the column the card is shown in, even when the store copy says otherwise', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open')] })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open')] })
     const tickets = useTicketsStore()
-    tickets.upsert(sprintTicket(1, 'Closed', { version: 2 })) // no revision bump: the column lags
-    vi.spyOn(ticketsApi, 'update').mockResolvedValue(sprintTicket(1, 'Resolved', { version: 3 }))
+    tickets.upsert(boardTicket(1, 'Closed', { version: 2 })) // no revision bump: the column lags
+    vi.spyOn(ticketsApi, 'update').mockResolvedValue(boardTicket(1, 'Resolved', { version: 3 }))
 
     await board.move(1, 'Resolved')
 
@@ -150,12 +149,12 @@ describe('board: keeping columns in step', () => {
   })
 
   it('does not count a cached ticket again when its column shows only the first page', async () => {
-    const first = Array.from({ length: COLUMN_PAGE_SIZE }, (_, i) => sprintTicket(i + 1, 'Open'))
+    const first = Array.from({ length: COLUMN_PAGE_SIZE }, (_, i) => boardTicket(i + 1, 'Open'))
     vi.spyOn(ticketsApi, 'list').mockImplementation(async (query) => (query.status![0] === 'Open' ? page(first, 60) : page([])))
     const tickets = useTicketsStore()
-    tickets.upsert(sprintTicket(55, 'Open')) // known from another page
+    tickets.upsert(boardTicket(55, 'Open')) // known from another page
     const board = useBoardStore()
-    await board.load('SUP', SPRINT, NO_FILTERS)
+    await board.load('SUP', NO_FILTERS)
 
     tickets.notifyChanged()
     await nextTick()
@@ -165,9 +164,12 @@ describe('board: keeping columns in step', () => {
   })
 
   it('a drop lands where it was aimed when the column holds a card hidden during its Undo window', async () => {
-    const board = await loadedBoard({ Closed: [sprintTicket(1, 'Closed'), sprintTicket(2, 'Closed'), sprintTicket(3, 'Closed')], Open: [sprintTicket(9, 'Open')] })
+    const board = await loadedBoard({
+      Closed: [boardTicket(1, 'Closed'), boardTicket(2, 'Closed'), boardTicket(3, 'Closed')],
+      Open: [boardTicket(9, 'Open')],
+    })
     useTicketsStore().deleteTicket(1)
-    vi.spyOn(ticketsApi, 'update').mockResolvedValue(sprintTicket(9, 'Closed', { version: 2 }))
+    vi.spyOn(ticketsApi, 'update').mockResolvedValue(boardTicket(9, 'Closed', { version: 2 }))
 
     await board.move(9, 'Closed', 1)
 
@@ -177,16 +179,16 @@ describe('board: keeping columns in step', () => {
 
 describe('board: stale responses', () => {
   it('a list response read before a move was saved does not put the old copy back', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open', { version: 4 })] })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open', { version: 4 })] })
     const tickets = useTicketsStore()
     const held = deferred<void>()
     vi.spyOn(ticketsApi, 'list').mockImplementation(async (query) => {
       await held.promise
-      return page(query.status![0] === 'Open' ? [sprintTicket(1, 'Open', { version: 4 })] : [])
+      return page(query.status![0] === 'Open' ? [boardTicket(1, 'Open', { version: 4 })] : [])
     })
 
     const reloading = board.reload()
-    vi.spyOn(ticketsApi, 'update').mockResolvedValue(sprintTicket(1, 'InProgress', { version: 5 }))
+    vi.spyOn(ticketsApi, 'update').mockResolvedValue(boardTicket(1, 'InProgress', { version: 5 }))
     await board.move(1, 'InProgress')
     held.resolve()
     await reloading
@@ -199,7 +201,7 @@ describe('board: stale responses', () => {
 
 describe('board: Show more', () => {
   it('asks for the page after what the column holds, so a card moved out does not make it skip one', async () => {
-    const all = Array.from({ length: 52 }, (_, i) => sprintTicket(i + 1, 'Open'))
+    const all = Array.from({ length: 52 }, (_, i) => boardTicket(i + 1, 'Open'))
     const list = vi.spyOn(ticketsApi, 'list').mockImplementation(async (query) => {
       if (query.status![0] !== 'Open') return page([])
       const open = all.filter((t) => useTicketsStore().byId[t.id]?.status !== 'InProgress')
@@ -207,8 +209,8 @@ describe('board: Show more', () => {
       return page(open.slice(start, start + COLUMN_PAGE_SIZE), open.length)
     })
     const board = useBoardStore()
-    await board.load('SUP', SPRINT, NO_FILTERS)
-    vi.spyOn(ticketsApi, 'update').mockResolvedValue(sprintTicket(1, 'InProgress', { version: 2 }))
+    await board.load('SUP', NO_FILTERS)
+    vi.spyOn(ticketsApi, 'update').mockResolvedValue(boardTicket(1, 'InProgress', { version: 2 }))
     await board.move(1, 'InProgress')
 
     await board.loadMore('Open')
@@ -221,12 +223,14 @@ describe('board: Show more', () => {
   })
 
   it('a second click while a page is loading does nothing', async () => {
-    const first = Array.from({ length: COLUMN_PAGE_SIZE }, (_, i) => sprintTicket(i + 1, 'Open'))
-    const list = vi.spyOn(ticketsApi, 'list').mockImplementation(async (query) =>
-      query.status![0] !== 'Open' ? page([]) : query.page === 2 ? page([sprintTicket(51, 'Open')], 51) : page(first, 51),
-    )
+    const first = Array.from({ length: COLUMN_PAGE_SIZE }, (_, i) => boardTicket(i + 1, 'Open'))
+    const list = vi
+      .spyOn(ticketsApi, 'list')
+      .mockImplementation(async (query) =>
+        query.status![0] !== 'Open' ? page([]) : query.page === 2 ? page([boardTicket(51, 'Open')], 51) : page(first, 51),
+      )
     const board = useBoardStore()
-    await board.load('SUP', SPRINT, NO_FILTERS)
+    await board.load('SUP', NO_FILTERS)
     list.mockClear()
 
     await Promise.all([board.loadMore('Open'), board.loadMore('Open')])
@@ -237,9 +241,9 @@ describe('board: Show more', () => {
 
 describe('board: Undo of a move', () => {
   it('says why when the ticket is still saving, and offers Undo again', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open')] })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open')] })
     const toasts = useToastStore()
-    vi.spyOn(ticketsApi, 'update').mockResolvedValueOnce(sprintTicket(1, 'InProgress', { version: 2 }))
+    vi.spyOn(ticketsApi, 'update').mockResolvedValueOnce(boardTicket(1, 'InProgress', { version: 2 }))
     await board.move(1, 'InProgress')
     const undo = toasts.toasts.find((t) => t.action?.label === 'Undo')!
 
@@ -251,13 +255,13 @@ describe('board: Undo of a move', () => {
   })
 
   it('does not throw away a later change', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open')] })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open')] })
     const toasts = useToastStore()
     const tickets = useTicketsStore()
-    const update = vi.spyOn(ticketsApi, 'update').mockResolvedValueOnce(sprintTicket(1, 'InProgress', { version: 2 }))
+    const update = vi.spyOn(ticketsApi, 'update').mockResolvedValueOnce(boardTicket(1, 'InProgress', { version: 2 }))
     await board.move(1, 'InProgress')
     const undo = toasts.toasts.find((t) => t.action?.label === 'Undo')!
-    update.mockResolvedValueOnce(sprintTicket(1, 'Closed', { version: 3 }))
+    update.mockResolvedValueOnce(boardTicket(1, 'Closed', { version: 3 }))
     await tickets.updateTicket(1, { status: 'Closed' })
     update.mockClear()
 
@@ -343,7 +347,15 @@ describe('toasts with Undo', () => {
 describe('dashboard figures', () => {
   it('reload when the page asks again and they are no longer fresh', async () => {
     vi.useFakeTimers()
-    const summary = { byStatus: { open: 1, inProgress: 0, resolved: 0, closed: 0 }, total: 1, unreviewed: 0, overdue: 0, highOpen: 0, unassignedOpen: 0, workload: [] } as DashboardSummary
+    const summary = {
+      byStatus: { open: 1, inProgress: 0, resolved: 0, closed: 0 },
+      total: 1,
+      unreviewed: 0,
+      overdue: 0,
+      highOpen: 0,
+      unassignedOpen: 0,
+      workload: [],
+    } as DashboardSummary
     const api = vi.spyOn(dashboardApi, 'summary').mockResolvedValue(summary)
     const dashboard = useDashboardStore()
     useProjectsStore().setCurrent('SUP')
@@ -405,7 +417,7 @@ describe('second review round', () => {
   })
 
   it('board: ?assignee=None keeps the unassigned cards when the columns reconcile', async () => {
-    const board = await loadedBoard({ Open: [sprintTicket(1, 'Open'), sprintTicket(2, 'Open')] }, { ...NO_FILTERS, assignee: 'None' })
+    const board = await loadedBoard({ Open: [boardTicket(1, 'Open'), boardTicket(2, 'Open')] }, { ...NO_FILTERS, assignee: 'None' })
     expect(visible(board, 'Open')).toEqual([1, 2])
 
     useTicketsStore().notifyChanged()

@@ -7,7 +7,11 @@ import { formatDateTime } from '@/utils/format'
 
 const { ticket } = defineProps<{ ticket: Ticket }>()
 
-const TARGETS: Record<TicketPriority, string> = { High: '4 hours', Medium: '24 hours', Low: '72 hours' }
+const TARGETS: Record<TicketPriority, { hours: number; text: string }> = {
+  High: { hours: 4, text: '4 hours' },
+  Medium: { hours: 24, text: '24 hours' },
+  Low: { hours: 72, text: '72 hours' },
+}
 const BARS = { Overdue: 'bg-high-bar', DueSoon: 'bg-medium-bar', OnTrack: 'bg-brand-500', Met: 'bg-resolved-bar', Missed: 'bg-missed-fg' } as const
 
 const now = useNow()
@@ -21,10 +25,13 @@ const used = computed(() => {
   return Math.min(100, Math.max(0, ((end - start) / (due - start)) * 100))
 })
 
+/** The priority changed after a reply or a missed deadline, so the deadline still belongs to the old one. */
+const settledEarlier = computed(
+  () => Math.abs(Date.parse(ticket.responseDueAt) - Date.parse(ticket.createdAt) - TARGETS[ticket.priority].hours * 3_600_000) > 60_000,
+)
+
 const detail = computed(() =>
-  ticket.firstResponseAt
-    ? `First response ${formatDateTime(ticket.firstResponseAt)}`
-    : `Due ${formatDateTime(ticket.responseDueAt)}`,
+  ticket.firstResponseAt ? `First response ${formatDateTime(ticket.firstResponseAt)}` : `Due ${formatDateTime(ticket.responseDueAt)}`,
 )
 </script>
 
@@ -46,8 +53,9 @@ const detail = computed(() =>
     </div>
     <p class="text-xs text-ink-muted">{{ detail }}</p>
     <p class="text-xs leading-relaxed text-ink-faint">
-      {{ ticket.priority }} priority tickets need a first response within {{ TARGETS[ticket.priority] }}. A comment or moving
-      the ticket out of Open counts as the first response.
+      <template v-if="settledEarlier">This target was set before the priority changed. A reply or a missed deadline keeps it as it was.</template>
+      <template v-else>{{ ticket.priority }} priority tickets need a first response within {{ TARGETS[ticket.priority].text }}.</template>
+      A comment or moving the ticket out of Open counts as the first response.
     </p>
   </div>
 </template>

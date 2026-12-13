@@ -1,7 +1,10 @@
+using System.Text.Json.Serialization;
+
 namespace SupportDashboard.Api.Contracts;
 
 public sealed record CommentResponse(int Id, int TicketId, string Author, string Text, DateTime CreatedAt);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class AddCommentRequest
 {
     public const int TextMax = 2000;

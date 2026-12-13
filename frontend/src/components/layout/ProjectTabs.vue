@@ -2,12 +2,11 @@
 import AppIcon, { type IconName } from '@/components/ui/AppIcon.vue'
 import type { ProjectPage } from '@/types/project'
 
-/** The three pages of a project. The current one is marked for assistive technology and by a bar under it. */
+/** The two pages of a project. The current one is marked for assistive technology and by a bar under it. */
 const { projectKey } = defineProps<{ projectKey: string }>()
 
 const TABS: { page: ProjectPage; label: string; icon: IconName }[] = [
   { page: 'board', label: 'Board', icon: 'board' },
-  { page: 'backlog', label: 'Backlog', icon: 'backlog' },
   { page: 'tickets', label: 'Tickets', icon: 'list' },
 ]
 </script>

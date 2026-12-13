@@ -5,10 +5,6 @@ namespace SupportDashboard.Api.Services;
 
 public static class TicketMapper
 {
-    /// <summary>
-    /// Planning a ticket into a sprint or estimating it does not count as reviewing it, so those changes are left out of
-    /// <see cref="TicketRow.HasActivity"/>.
-    /// </summary>
     public static TicketResponse ToResponse(TicketRow row, DateTime now)
     {
         var ticket = row.Ticket;
@@ -32,9 +28,6 @@ public static class TicketMapper
             ticket.Version,
             row.ProjectKey,
             Key: $"{row.ProjectKey}-{ticket.Id}",
-            ticket.SprintId,
-            row.SprintName,
-            ticket.StoryPoints,
             ticket.Type,
             ticket.Labels,
             row.AttachmentCount);

@@ -29,7 +29,13 @@ public static partial class ValidationErrors
                 continue;
             }
 
-            if (key.StartsWith('$'))
+            var unknown = entry.Errors.Select(e => UnknownFieldPattern().Match(e.ErrorMessage)).FirstOrDefault(m => m.Success);
+            if (unknown is not null)
+            {
+                // Valid JSON with a field the request does not have: name it, rather than call the body broken.
+                errors.AddModelError(unknown.Groups[1].Value, "This field is not recognized.");
+            }
+            else if (key.StartsWith('$'))
             {
                 // System.Text.Json's message names .NET types ("System.Nullable`1[...TicketPriority]"). A value of
                 // the wrong type is reported on its field; broken JSON (a syntax error) on the body as a whole.
@@ -54,6 +60,9 @@ public static partial class ValidationErrors
             .CreateValidationProblemDetails(context.HttpContext, errors);
         return new BadRequestObjectResult(problem) { ContentTypes = { "application/problem+json" } };
     }
+
+    [GeneratedRegex("^The JSON property '([^']+)' could not be mapped")]
+    private static partial Regex UnknownFieldPattern();
 
     /// <summary>"$.priority" and "$.labels[0]" name a field; anything else ("$") is the body as a whole.</summary>
     private static string JsonField(string path)
@@ -89,7 +98,7 @@ public static partial class ValidationErrors
         };
     }
 
-    /// <summary>"storyPoints" → "Story points".</summary>
+    /// <summary>"customerEmail" → "Customer email".</summary>
     private static string Humanize(string field)
     {
         var words = WordStart().Replace(field, " $1").ToLowerInvariant();

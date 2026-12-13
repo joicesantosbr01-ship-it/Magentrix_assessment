@@ -108,7 +108,10 @@ describe('TicketFilters: customer', () => {
   }
 
   const customerSelect = (wrapper: VueWrapper) => wrapper.findAll('select').find((s) => s.find('option[value=""]').text() === 'Any customer')
-  const options = (wrapper: VueWrapper) => customerSelect(wrapper)!.findAll('option').map((o) => [o.attributes('value'), o.text()])
+  const options = (wrapper: VueWrapper) =>
+    customerSelect(wrapper)!
+      .findAll('option')
+      .map((o) => [o.attributes('value'), o.text()])
 
   it('sits right after the label filter and offers each customer by name, naming the email when names are shared', () => {
     const wrapper = mountFilters()
@@ -222,7 +225,15 @@ describe('customers store', () => {
 
     const tickets = useTicketsStore()
     vi.spyOn(ticketsApi, 'create').mockResolvedValue(makeTicket({ id: 9, customerEmail: 'sam@new.example' }))
-    await tickets.createTicket({ title: 'x', description: '', priority: 'Low', customerName: 'Sam Lee', customerEmail: 'sam@new.example', assignee: null, projectKey: 'SUP' })
+    await tickets.createTicket({
+      title: 'x',
+      description: '',
+      priority: 'Low',
+      customerName: 'Sam Lee',
+      customerEmail: 'sam@new.example',
+      assignee: null,
+      projectKey: 'SUP',
+    })
     await vi.advanceTimersByTimeAsync(499)
     expect(api).toHaveBeenCalledTimes(1)
 
@@ -268,7 +279,9 @@ describe('RelatedTickets', () => {
     expect(wrapper.findAll('li')).toHaveLength(2)
     const link = allLink(wrapper)!
     expect(link.text()).toBe('All 9 tickets from this customer')
-    expect(link.attributes('href')).toBe(router.resolve({ name: 'tickets', params: { key: 'SUP' }, query: { customer: 'Maria@Northwind.example' } }).href)
+    expect(link.attributes('href')).toBe(
+      router.resolve({ name: 'tickets', params: { key: 'SUP' }, query: { customer: 'Maria@Northwind.example' } }).href,
+    )
     expect(link.attributes('href')).toBe('/projects/SUP/tickets?customer=Maria@Northwind.example')
   })
 

@@ -10,7 +10,11 @@ const hidden = computed(() => labels.slice(max))
 
 <template>
   <ul aria-label="Labels" class="flex min-w-0 flex-wrap items-center gap-1">
-    <li v-for="label in shown" :key="label" class="max-w-full truncate rounded-[4px] border border-line bg-white px-1.5 text-xs leading-5 font-semibold text-ink-muted">
+    <li
+      v-for="label in shown"
+      :key="label"
+      class="max-w-full truncate rounded-[4px] border border-line bg-white px-1.5 text-xs leading-5 font-semibold text-ink-muted"
+    >
       {{ label }}
     </li>
     <li v-if="hidden.length" :title="hidden.join(', ')" class="text-xs font-semibold text-ink-muted">

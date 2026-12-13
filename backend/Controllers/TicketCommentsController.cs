@@ -16,6 +16,12 @@ public sealed class TicketCommentsController(ICommentService comments) : Control
     public Task<IReadOnlyList<CommentResponse>> List(int ticketId, CancellationToken ct) =>
         comments.ListAsync(ticketId, ct);
 
+    /// <summary>One comment of a ticket.</summary>
+    [HttpGet("comments/{id:int}")]
+    [ProducesResponseType<CommentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<CommentResponse> Get(int ticketId, int id, CancellationToken ct) => comments.GetAsync(ticketId, id, ct);
+
     /// <summary>Adds a comment as the current user.</summary>
     [HttpPost("comments")]
     [ProducesResponseType<CommentResponse>(StatusCodes.Status201Created)]
@@ -24,7 +30,7 @@ public sealed class TicketCommentsController(ICommentService comments) : Control
     public async Task<ActionResult<CommentResponse>> Add(int ticketId, AddCommentRequest request, CancellationToken ct)
     {
         var comment = await comments.AddAsync(ticketId, request, ct);
-        return CreatedAtAction(nameof(List), new { ticketId }, comment);
+        return CreatedAtAction(nameof(Get), new { ticketId, id = comment.Id }, comment);
     }
 
     /// <summary>Comments and field changes merged into one timeline, oldest first.</summary>

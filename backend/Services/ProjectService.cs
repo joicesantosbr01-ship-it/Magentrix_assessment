@@ -100,6 +100,10 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
         }
 
         var key = NormalizeKey(rawKey);
+        if (key == ProjectRules.ReservedKey)
+        {
+            throw new RequestValidationException("key", ProjectRules.ReservedKeyMessage);
+        }
 
         if (await db.Projects.AnyAsync(p => p.Key == key, ct))
         {
@@ -112,13 +116,13 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException e) when (e.IsUniqueViolation("Projects", "Key"))
         {
             // Another request created the same key after the check above; the unique index refused this one.
             throw KeyInUse(key);
         }
 
-        return new ProjectResponse(project.Id, project.Key, project.Name, 0, null, project.CreatedAt);
+        return new ProjectResponse(project.Id, project.Key, project.Name, 0, project.CreatedAt);
     }
 
     public async Task<Project> RequireAsync(string? key, string field, CancellationToken ct)
@@ -145,6 +149,5 @@ public sealed class ProjectService(SupportDbContext db, TimeProvider time) : IPr
             p.Key,
             p.Name,
             p.Tickets.Count(t => t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress),
-            p.Sprints.Where(s => s.State == SprintState.Active).Select(s => s.Name).FirstOrDefault(),
             p.CreatedAt));
 }

@@ -12,18 +12,13 @@ const {
   type = 'text',
   maxlength,
   autocomplete,
-  min,
-  max,
 } = defineProps<{
   label: string
   error?: string
   hint?: string
-  type?: 'text' | 'email' | 'search' | 'date'
+  type?: 'text' | 'email' | 'search'
   maxlength?: number
   autocomplete?: string
-  /** Earliest and latest value of a date input (ISO days). */
-  min?: string
-  max?: string
 }>()
 
 const id = useId()
@@ -38,8 +33,6 @@ const id = useId()
         :type="type"
         :maxlength="maxlength"
         :autocomplete="autocomplete"
-        :min="min"
-        :max="max"
         :aria-invalid="invalid || undefined"
         :aria-describedby="describedBy"
         :class="[controlClasses(invalid), 'h-[38px]']"

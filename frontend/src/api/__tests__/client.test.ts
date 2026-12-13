@@ -47,10 +47,21 @@ describe('http client', () => {
     expect(notFound.isNotFound).toBe(true)
     expect(notFound.message).toBe('Ticket 9 was not found.')
 
-    respond(409, { title: 'This ticket was changed by someone else', status: 409 })
+    respond(409, { title: 'This ticket was changed by someone else', status: 409, code: 'stale_version' })
     const conflict = await failure(http.patch('/tickets/9', {}))
     expect(conflict.isConflict).toBe(true)
+    expect(conflict.isStaleVersion).toBe(true)
     expect(conflict.title).toBe('This ticket was changed by someone else')
+
+    // A rule that refuses the request is a conflict too, but reloading would not help: it has no stale-version code.
+    respond(409, { title: 'Key already in use', status: 409 })
+    const rule = await failure(http.patch('/tickets/9', {}))
+    expect(rule.isConflict).toBe(true)
+    expect(rule.isStaleVersion).toBe(false)
+
+    // The wording is not what decides: the code is.
+    respond(409, { title: 'Something reworded', status: 409, code: 'stale_version' })
+    expect((await failure(http.patch('/tickets/9', {}))).isStaleVersion).toBe(true)
   })
 
   it('turns a failed connection into a network error with status 0', async () => {

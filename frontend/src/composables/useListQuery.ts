@@ -21,7 +21,6 @@ export const SEARCH_DEBOUNCE_MS = 300
 
 export const DEFAULT_LIST_QUERY: Readonly<TicketListQuery> = Object.freeze({
   project: null,
-  sprint: null,
   status: [],
   priority: [],
   type: [],
@@ -68,7 +67,6 @@ function positiveInt(value: string | undefined, max = Number.MAX_SAFE_INTEGER): 
 /** Reads the list state from the URL. Anything invalid is ignored rather than sent to the API. */
 export function parseListQuery(query: LocationQuery): TicketListQuery {
   const assignee = first(query.assignee)?.trim()
-  const sprint = first(query.sprint)?.trim().toLowerCase()
   const label = first(query.label)?.trim().toLowerCase()
   // Kept as typed: the API compares emails ignoring case, and a cut-off email would match nobody. A '+' typed
   // unencoded in the address bar reaches us as a space (query strings read '+' as space); an email can't hold a
@@ -76,7 +74,6 @@ export function parseListQuery(query: LocationQuery): TicketListQuery {
   const customer = first(query.customer)?.trim().replace(/ /g, '+')
   return {
     project: null,
-    sprint: sprint && /^(active|none|[1-9]\d{0,8})$/.test(sprint) ? sprint : null,
     status: allOf(TICKET_STATUSES, query.status),
     priority: allOf(TICKET_PRIORITIES, query.priority),
     type: allOf(TICKET_TYPES, query.type),
@@ -104,6 +101,8 @@ export function toRouteQuery(query: TicketListQuery): LocationQueryRaw {
   return result
 }
 
+// Control characters are in the range on purpose: this tests for plain ASCII, not for printable text.
+// eslint-disable-next-line no-control-regex
 const ASCII = /^[\x00-\x7f]*$/
 
 /**
@@ -125,8 +124,7 @@ export function hasActiveFilters(query: TicketListQuery): boolean {
     !!query.customer ||
     !!query.assignee ||
     !!query.view ||
-    !!query.search ||
-    !!query.sprint
+    !!query.search
   )
 }
 

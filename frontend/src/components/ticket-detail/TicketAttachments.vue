@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import { isAbortError } from '@/api/client'
+import { ApiError, isAbortError } from '@/api/client'
 import { ticketsApi } from '@/api/tickets'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -55,6 +55,33 @@ async function load() {
 watch(() => ticketId, load, { immediate: true })
 onScopeDispose(() => controller?.abort())
 
+// Someone else may have added or removed a file whenever the ticket was touched; the count alone misses a swap.
+let latestReread = 0
+watch(
+  () => [ticketId, tickets.byId[ticketId]?.updatedAt] as const,
+  async ([shown, updated], [wasShown, wasUpdated]) => {
+    // A first read of the ticket says nothing changed.
+    if (shown !== wasShown || !wasUpdated || updated === wasUpdated || state.value !== 'ready') return
+    if (uploading.value.length > 0 || removeBusy.value) return
+    const request = ++latestReread
+    const before = files.value
+    const latest = await ticketsApi.attachments(shown).catch(() => null)
+    // An answer older than a newer one, or than a change made here meanwhile, is dropped.
+    if (latest && shown === ticketId && request === latestReread && files.value === before && uploading.value.length === 0) {
+      files.value = latest
+    }
+  },
+)
+
+/**
+ * After an upload with no clear answer: the file it left on the server, if any. Throws when the server can't say.
+ * `before` holds the files that were there already.
+ */
+async function findUploaded(target: number, file: File, before: Set<number>) {
+  const now = await ticketsApi.attachments(target)
+  return now.find((a) => !before.has(a.id) && a.fileName === file.name.trim() && a.size === file.size)
+}
+
 /** The ticket's file count (cards and rows show it) and the timeline changed. */
 function afterChange(target: number) {
   void tickets.fetchTicket(target).catch(() => {})
@@ -79,14 +106,28 @@ async function add(list: FileList | File[] | null | undefined) {
     }
 
     uploading.value.push(file.name)
+    const before = new Set(files.value.map((f) => f.id))
     try {
-      const attachment = await ticketsApi.addAttachment(target, file)
+      let attachment: Attachment
+      try {
+        attachment = await ticketsApi.addAttachment(target, file)
+      } catch (e) {
+        const err = toApiError(e)
+        if (!err.isUnanswered) throw err
+        const found = await findUploaded(target, file, before).catch(() => {
+          throw new ApiError(err.status, "Couldn't confirm", `Couldn't confirm that ${file.name} was added. Check the list before adding it again.`)
+        })
+        if (!found) throw err
+        attachment = found
+      }
       // The panel may be showing another ticket by the time a large file arrives.
-      if (target === ticketId) files.value.push(attachment)
+      if (target === ticketId) files.value = [...files.value, attachment]
       added++
     } catch (e) {
       const err = toApiError(e)
-      toasts.error(err.isNetworkError ? `${file.name} was not added: the server can't be reached.` : `${file.name} was not added: ${err.message}`)
+      if (err.title === "Couldn't confirm") toasts.error(err.message)
+      else
+        toasts.error(err.isNetworkError ? `${file.name} was not added: the server can't be reached.` : `${file.name} was not added: ${err.message}`)
     } finally {
       uploading.value.splice(uploading.value.indexOf(file.name), 1)
     }
@@ -133,10 +174,19 @@ async function confirmRemove() {
     afterChange(target.ticketId)
   } catch (e) {
     const err = toApiError(e)
-    if (err.isNotFound) {
-      // Someone else already removed it.
+    // With no clear answer the file may be gone already: the list says.
+    const gone =
+      err.isNotFound ||
+      (err.isUnanswered &&
+        (await ticketsApi.attachments(target.ticketId).then(
+          (now) => !now.some((f) => f.id === target.id),
+          () => false,
+        )))
+    if (gone) {
+      // Removed by this request after all, or by someone else.
       files.value = files.value.filter((f) => f.id !== target.id)
       removing.value = null
+      afterChange(target.ticketId)
     } else {
       toasts.error(`Couldn't remove ${target.fileName}. Try again.`)
     }
@@ -156,7 +206,10 @@ const removeOpen = computed({
 <template>
   <section
     :aria-labelledby="headingId"
-    :class="['flex flex-col gap-3 rounded-(--radius-control) outline-2 outline-offset-4 outline-dashed', dragOver ? 'outline-brand-600' : 'outline-transparent']"
+    :class="[
+      'flex flex-col gap-3 rounded-(--radius-control) outline-2 outline-offset-4 outline-dashed',
+      dragOver ? 'outline-brand-600' : 'outline-transparent',
+    ]"
     @dragover="onDragOver"
     @dragleave="dragOver = false"
     @drop="onDrop"
@@ -167,7 +220,16 @@ const removeOpen = computed({
         <span v-if="files.length" class="font-sans text-sm font-semibold text-ink-muted tabular-nums">{{ files.length }}</span>
       </h2>
       <BaseButton size="sm" icon="upload" :disabled="full || state !== 'ready'" @click="picker?.click()">Add files</BaseButton>
-      <input ref="picker" type="file" multiple class="sr-only" tabindex="-1" aria-label="Choose files to attach" :accept="ACCEPTED_EXTENSIONS.join(',')" @change="onPicked" />
+      <input
+        ref="picker"
+        type="file"
+        multiple
+        class="sr-only"
+        tabindex="-1"
+        aria-label="Choose files to attach"
+        :accept="ACCEPTED_EXTENSIONS.join(',')"
+        @change="onPicked"
+      />
     </div>
 
     <p v-if="state === 'loading'" class="h-10 animate-skeleton rounded bg-track" aria-busy="true" aria-label="Loading attachments" />
@@ -202,7 +264,9 @@ const removeOpen = computed({
             >
               {{ file.fileName }}
             </a>
-            <span class="truncate text-sm text-ink-muted">{{ formatFileSize(file.size) }} · {{ file.uploadedBy }}, {{ formatRelative(file.createdAt, now) }}</span>
+            <span class="truncate text-sm text-ink-muted"
+              >{{ formatFileSize(file.size) }} · {{ file.uploadedBy }}, {{ formatRelative(file.createdAt, now) }}</span
+            >
           </span>
           <button
             type="button"
@@ -223,7 +287,10 @@ const removeOpen = computed({
       </ul>
       <p class="text-sm text-ink-muted">
         <template v-if="full">This ticket has the maximum of {{ MAX_FILES_PER_TICKET }} files.</template>
-        <template v-else>{{ files.length || uploading.length ? 'Drop more files here.' : 'No files yet. Drop files here or use Add files.' }} {{ ACCEPTED_SUMMARY }}.</template>
+        <template v-else
+          >{{ files.length || uploading.length ? 'Drop more files here.' : 'No files yet. Drop files here or use Add files.' }}
+          {{ ACCEPTED_SUMMARY }}.</template
+        >
       </p>
     </template>
 

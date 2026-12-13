@@ -8,12 +8,10 @@ import { projectsApi } from '@/api/projects'
 import { ticketsApi } from '@/api/tickets'
 import TicketAttachments from '@/components/ticket-detail/TicketAttachments.vue'
 import TicketDetail from '@/components/ticket-detail/TicketDetail.vue'
-import TicketDetailsPanel from '@/components/ticket-detail/TicketDetailsPanel.vue'
 import TicketDrawer from '@/components/ticket-detail/TicketDrawer.vue'
 import { useOpenTicket } from '@/composables/useTicketLink'
 import { useTicketsStore } from '@/stores/tickets'
 import { makeTicket } from '@/test/factories'
-import type { Sprint } from '@/types/project'
 import type { Ticket } from '@/types/ticket'
 
 let server: Record<number, Ticket>
@@ -44,6 +42,7 @@ function makeRouter(page: ReturnType<typeof defineComponent>) {
     history: createMemoryHistory(),
     routes: [
       { path: '/board', name: 'board', component: page },
+      { path: '/projects/:key/tickets', name: 'tickets', component: { render: () => null } },
       { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
     ],
   })
@@ -93,7 +92,7 @@ describe('ticket edit form', () => {
 
   it.each([
     ['a refused field', new ApiError(400, 'Validation failed', undefined, { title: 'Title is taken.' })],
-    ['a stale version', new ApiError(409, 'This ticket was changed by someone else')],
+    ['a stale version', new ApiError(409, 'This ticket was changed by someone else', undefined, {}, 'stale_version')],
     ['a network error', new ApiError(0, 'Network error')],
   ])('keeps the typed text after a save that fails with %s', async (_, failure) => {
     vi.mocked(ticketsApi.update).mockRejectedValue(failure)
@@ -163,39 +162,6 @@ describe('comment drafts', () => {
 
     expect(ticketsApi.addComment).toHaveBeenCalledTimes(1)
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
-  })
-})
-
-describe('details panel sprint', () => {
-  const sprint = (id: number, state: Sprint['state']) => ({ id, name: `Sprint ${id}`, state }) as Sprint
-  // The panel links to tickets (RelatedTickets), so it needs a router that has settled on a page.
-  const routerAtBoard = async () => {
-    const router = makeRouter(defineComponent({ render: () => null }))
-    await router.push('/board')
-    return router
-  }
-
-  it('is locked, with the reason, for a done ticket of a completed sprint', async () => {
-    const done = makeTicket({ id: 5, status: 'Closed', sprintId: 1, sprintName: 'Sprint 1' })
-    const wrapper = mount(TicketDetailsPanel, { props: { ticket: done, team: [], sprints: [sprint(1, 'Completed'), sprint(2, 'Active')] }, global: { plugins: [await routerAtBoard()], stubs: { RouterLink: true } } })
-    mounted.push(wrapper)
-    const select = wrapper.findAll('select').find((s) => s.element.labels?.[0]?.textContent === 'Sprint')!
-
-    expect(select.attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('Done tickets stay in the completed sprint')
-  })
-
-  it('stays open for a reopened ticket and for a done ticket of an active sprint', async () => {
-    const wrapper = mount(TicketDetailsPanel, {
-      props: { ticket: makeTicket({ id: 5, status: 'Open', sprintId: 1 }), team: [], sprints: [sprint(1, 'Completed'), sprint(2, 'Active')] },
-      global: { plugins: [await routerAtBoard()], stubs: { RouterLink: true } },
-    })
-    mounted.push(wrapper)
-    const select = () => wrapper.findAll('select').find((s) => s.element.labels?.[0]?.textContent === 'Sprint')!
-    expect(select().attributes('disabled')).toBeUndefined()
-
-    await wrapper.setProps({ ticket: makeTicket({ id: 5, status: 'Resolved', sprintId: 2 }) })
-    expect(select().attributes('disabled')).toBeUndefined()
   })
 })
 
@@ -284,7 +250,16 @@ describe('attachments', () => {
     await flushPromises()
     vi.mocked(ticketsApi.get).mockClear()
 
-    finish({ id: 1, ticketId: 5, fileName: 'log.txt', contentType: 'text/plain', size: 3, isImage: false, uploadedBy: 'Alex Morgan', createdAt: '2026-12-05T09:00:00Z' })
+    finish({
+      id: 1,
+      ticketId: 5,
+      fileName: 'log.txt',
+      contentType: 'text/plain',
+      size: 3,
+      isImage: false,
+      uploadedBy: 'Alex Morgan',
+      createdAt: '2026-12-05T09:00:00Z',
+    })
     await flushPromises()
 
     expect(vi.mocked(ticketsApi.get).mock.calls.map(([id]) => id)).toEqual([5])

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { MESSAGES, hasErrors, normalizeLabel, validateComment, validateEmail, validateTicket, validateTitle } from '@/utils/validation'
+import {
+  MESSAGES,
+  PROJECT_MESSAGES,
+  hasErrors,
+  normalizeLabel,
+  validateComment,
+  validateEmail,
+  validateProjectKey,
+  validateTicket,
+  validateTitle,
+} from '@/utils/validation'
 
 describe('validation (mirrors the API rules)', () => {
   it.each([
@@ -49,5 +59,14 @@ describe('normalizeLabel (same ASCII rule as the API)', () => {
     ['café', null],
   ])('%j becomes %j', (typed, stored) => {
     expect(normalizeLabel(typed)).toBe(stored)
+  })
+})
+
+describe('project keys', () => {
+  it('refuses ALL, which is the all-projects view, in any letter case', () => {
+    expect(validateProjectKey('ALL')).toBe(PROJECT_MESSAGES.reservedKey)
+    expect(validateProjectKey(' all ')).toBe(PROJECT_MESSAGES.reservedKey)
+    expect(validateProjectKey('ALLY')).toBeUndefined()
+    expect(validateProjectKey('b1')).toBe(PROJECT_MESSAGES.key)
   })
 })

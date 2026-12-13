@@ -7,9 +7,9 @@ namespace SupportDashboard.Api.Controllers;
 [ApiController]
 [Route("api/projects")]
 [Produces("application/json")]
-public sealed class ProjectsController(IProjectService projects, ISprintService sprints) : ControllerBase
+public sealed class ProjectsController(IProjectService projects) : ControllerBase
 {
-    /// <summary>All projects by name, each with its active ticket count and running sprint.</summary>
+    /// <summary>All projects by name, each with its active ticket count.</summary>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ProjectResponse>>(StatusCodes.Status200OK)]
     public Task<IReadOnlyList<ProjectResponse>> List(CancellationToken ct) => projects.ListAsync(ct);
@@ -41,21 +41,4 @@ public sealed class ProjectsController(IProjectService projects, ISprintService 
     [ProducesResponseType<IReadOnlyList<CustomerSummary>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public Task<IReadOnlyList<CustomerSummary>> Customers(string key, CancellationToken ct) => projects.CustomersAsync(key, ct);
-
-    /// <summary>A project's sprints: active first, then planned, then completed (latest first).</summary>
-    [HttpGet("{key}/sprints")]
-    [ProducesResponseType<IReadOnlyList<SprintResponse>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public Task<IReadOnlyList<SprintResponse>> Sprints(string key, CancellationToken ct) => sprints.ListAsync(key, ct);
-
-    /// <summary>Creates a planned sprint. With no name it is called "Sprint N".</summary>
-    [HttpPost("{key}/sprints")]
-    [ProducesResponseType<SprintResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SprintResponse>> CreateSprint(string key, CreateSprintRequest? request, CancellationToken ct)
-    {
-        var sprint = await sprints.CreateAsync(key, request ?? new CreateSprintRequest(), ct);
-        return CreatedAtAction(nameof(Sprints), new { key = sprint.ProjectKey }, sprint);
-    }
 }

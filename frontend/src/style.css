@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /*
  * "Ticket stock": a ticket looks like a ticket, and it is the only paper on the desk.
@@ -7,8 +7,8 @@
  * Colours are unchanged from the first version; type, shape, elevation and motion are new.
  */
 @theme {
-  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Atkinson Hyperlegible Next Variable", ui-sans-serif, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Atkinson Hyperlegible Next Variable', ui-sans-serif, sans-serif;
 
   /* 1.2 scale on a 14px base: 12, 14, 17, 20, 24, 29, 35 */
   --text-xs: 0.857rem;
@@ -57,9 +57,10 @@
   --color-resolved-fg: #065f46;
   --color-resolved-bg: #d1fae5;
   --color-resolved-bar: #10b981;
-  --color-closed-fg: #334155;
-  --color-closed-bg: #e2e8f0;
-  --color-closed-bar: #94a3b8;
+  /* Violet rather than grey: grey beside the other three read as "no data". */
+  --color-closed-fg: #5b21b6;
+  --color-closed-bg: #ede9fe;
+  --color-closed-bar: #8b5cf6;
 
   --color-high-fg: #b91c1c;
   --color-high-bar: #dc2626;
@@ -96,6 +97,7 @@
   --animate-skeleton: skeleton 1.4s ease-in-out infinite;
   --animate-settle: settle 180ms var(--ease-settle);
   --animate-float-in: float-in 120ms ease-out;
+  --animate-spot: spot 2s var(--ease-settle) infinite;
 
   @keyframes skeleton {
     50% {
@@ -107,6 +109,17 @@
   @keyframes settle {
     from {
       transform: translateY(-6px) scale(1.02);
+    }
+  }
+
+  /* A customer's card starts bigger than normal, settles to its normal size and rests, then starts again. */
+  @keyframes spot {
+    0% {
+      transform: scale(1.08);
+    }
+    35%,
+    100% {
+      transform: scale(1);
     }
   }
 
@@ -137,7 +150,7 @@
   }
 
   button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]) {
+  [role='button']:not([aria-disabled='true']) {
     cursor: pointer;
   }
 }
@@ -164,6 +177,7 @@
     border-radius: var(--radius-ticket);
     background: #fff;
     border-inline-start: 4px solid var(--ticket-edge);
+    position: relative;
     -webkit-mask:
       radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 0, transparent 97%, #000) top / 100% 51% no-repeat,
       radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
@@ -172,12 +186,52 @@
       radial-gradient(circle var(--notch) at calc(var(--stub-width) + 4px) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
   }
 
+  /*
+   * The project's mark: a triangle cut from the top-left corner in the project's colour (set --corner), with the key
+   * written along the diagonal, centred on the triangle's middle. It sits over the paper's corner only, clear of the stub's
+   * key (which is centred in the stub) and of the body.
+   */
+  .project-corner {
+    --corner-size: 2.9rem;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: var(--corner-size);
+    height: var(--corner-size);
+    background: var(--corner);
+    border-top-left-radius: calc(var(--radius-ticket) - 4px);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+
+  .project-corner-text {
+    position: absolute;
+    top: 33%;
+    left: 33%;
+    transform: translate(-50%, -50%) rotate(-45deg);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* The small form on a list row's chip: the triangle alone, clear of the key, which starts further in. */
+  .project-corner-compact {
+    --corner-size: 0.8rem;
+    border-top-left-radius: 2px;
+  }
+
   .ticket-stub {
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 1px;
-    padding: 0.6rem 0.5rem 0.6rem 0.6rem;
+    /* The top is left clear for the project corner, which cuts into the stub's top-left. */
+    padding: 2.4rem 0.5rem 0.6rem 0.6rem;
     font-family: var(--font-display);
     line-height: 1;
   }
@@ -203,15 +257,15 @@
     padding: 0.65rem 0.75rem 0.65rem 0.8rem;
   }
 
-  .ticket[data-priority="High"] {
+  .ticket[data-priority='High'] {
     --ticket-edge: var(--color-high-bar);
   }
 
-  .ticket[data-priority="Medium"] {
+  .ticket[data-priority='Medium'] {
     --ticket-edge: var(--color-medium-bar);
   }
 
-  .ticket[data-priority="Low"] {
+  .ticket[data-priority='Low'] {
     --ticket-edge: var(--color-low-bar);
   }
 
@@ -232,7 +286,7 @@
   }
 
   .ticket-hero .ticket-stub {
-    padding: 1.1rem 0.75rem 1.1rem 1rem;
+    padding: 2.1rem 0.75rem 1.1rem 1rem;
     gap: 3px;
   }
 
@@ -248,9 +302,10 @@
     padding: 1.1rem 1.25rem;
   }
 
-  /* The stub on its own, torn off: the leading cell of list and backlog rows. */
+  /* The stub on its own, torn off: the leading cell of list rows. */
   .ticket-chip {
     --ticket-edge: var(--color-low-bar);
+    position: relative;
     display: inline-flex;
     align-items: baseline;
     gap: 0.3rem;
@@ -266,11 +321,11 @@
     white-space: nowrap;
   }
 
-  .ticket-chip[data-priority="High"] {
+  .ticket-chip[data-priority='High'] {
     --ticket-edge: var(--color-high-bar);
   }
 
-  .ticket-chip[data-priority="Medium"] {
+  .ticket-chip[data-priority='Medium'] {
     --ticket-edge: var(--color-medium-bar);
   }
 
@@ -283,10 +338,30 @@
     opacity: 0.4;
   }
 
+  /*
+   * A highlighted customer's ticket: a thick brand-purple border that follows the notched shape. Four drop shadows
+   * with no blur, one to each side, chain into an even outline; the card keeps its size and its own shadow, and no
+   * other card is touched.
+   */
+  .is-highlighted {
+    /* Lifted above its neighbours while it settles from its larger size. */
+    z-index: 1;
+  }
+
+  .is-highlighted .ticket {
+    filter: drop-shadow(3px 0 0 var(--color-brand-600)) drop-shadow(-3px 0 0 var(--color-brand-600)) drop-shadow(0 3px 0 var(--color-brand-600))
+      drop-shadow(0 -3px 0 var(--color-brand-600)) drop-shadow(0 1px 1.5px rgb(30 16 53 / 0.12));
+  }
+
   /* The rule that divides flat page sections. */
   .rule-top {
     border-top: 1px solid var(--color-rule);
   }
+}
+
+/* The manager stopped the highlight's pulsing (the bar's Stop pulsing button). Outside the layers, so it wins over the utility. */
+[data-pulse='off'] .animate-spot {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -294,6 +369,8 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* A loop that short would flicker, so nothing repeats. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 
@@ -323,15 +400,23 @@
   transform: translateX(100%);
 }
 
+/* Switching how the customers are drawn: the old view fades out as the new one rises a little into place. */
+.view-enter-active,
+.view-leave-active {
+  transition:
+    opacity 140ms ease,
+    transform 180ms var(--ease-settle);
+}
+.view-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.view-leave-to {
+  opacity: 0;
+}
+
 /* The copy of a ticket that follows the pointer: lifted off the desk and slightly tilted. */
 .drag-preview {
   transform: rotate(2deg);
   filter: drop-shadow(0 14px 16px rgb(30 16 53 / 0.3));
-}
-
-/* A backlog row is flat on the page, so its copy becomes a slip of paper while it is carried. */
-li.drag-preview {
-  box-shadow: var(--shadow-lift);
-  background: #fff;
-  border-radius: var(--radius-ticket);
 }

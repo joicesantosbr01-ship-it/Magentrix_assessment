@@ -3,7 +3,8 @@
 const model = defineModel<T>({ required: true })
 
 const { options, label } = defineProps<{
-  options: readonly { value: T; label: string }[]
+  /** `count` is shown after the label, e.g. how many tickets the choice holds. */
+  options: readonly { value: T; label: string; count?: number }[]
   /** Accessible name for the group. */
   label: string
 }>()
@@ -23,6 +24,7 @@ const { options, label } = defineProps<{
       @click="model = option.value"
     >
       {{ option.label }}
+      <span v-if="option.count !== undefined" class="ml-0.5 font-normal tabular-nums">{{ option.count }}</span>
     </button>
   </div>
 </template>

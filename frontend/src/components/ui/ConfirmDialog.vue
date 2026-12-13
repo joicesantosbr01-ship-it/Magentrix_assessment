@@ -5,7 +5,13 @@ import BaseDialog from './BaseDialog.vue'
 /** Asks before an action that is hard to take back. Focus starts on Cancel so Enter never confirms by accident. */
 const open = defineModel<boolean>('open', { required: true })
 
-const { title, message, confirmLabel = 'Confirm', tone = 'danger', loading = false } = defineProps<{
+const {
+  title,
+  message,
+  confirmLabel = 'Confirm',
+  tone = 'danger',
+  loading = false,
+} = defineProps<{
   title: string
   message: string
   confirmLabel?: string

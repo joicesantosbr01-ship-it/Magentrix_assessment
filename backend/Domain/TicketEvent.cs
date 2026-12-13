@@ -25,8 +25,6 @@ public static class TicketFields
     public const string Assignee = "assignee";
     public const string CustomerName = "customerName";
     public const string CustomerEmail = "customerEmail";
-    public const string Sprint = "sprint";
-    public const string StoryPoints = "storyPoints";
     public const string Type = "type";
     public const string Labels = "labels";
     public const string Attachment = "attachment";

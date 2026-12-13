@@ -12,7 +12,17 @@ import { describeChange } from '@/utils/activity'
 import { fileProblem, formatFileSize, MAX_FILE_BYTES } from '@/utils/files'
 
 function attachment(overrides: Partial<Attachment> = {}): Attachment {
-  return { id: 1, ticketId: 5, fileName: 'error-log.txt', contentType: 'text/plain', size: 2048, isImage: false, uploadedBy: 'Alex Morgan', createdAt: '2026-12-05T08:00:00Z', ...overrides }
+  return {
+    id: 1,
+    ticketId: 5,
+    fileName: 'error-log.txt',
+    contentType: 'text/plain',
+    size: 2048,
+    isImage: false,
+    uploadedBy: 'Alex Morgan',
+    createdAt: '2026-12-05T08:00:00Z',
+    ...overrides,
+  }
 }
 
 async function mountSection(existing: Attachment[] = []) {
@@ -109,7 +119,12 @@ describe('TicketAttachments', () => {
   it('stops offering uploads at ten files', async () => {
     const wrapper = await mountSection(Array.from({ length: 10 }, (_, i) => attachment({ id: i + 1, fileName: `f${i}.txt` })))
 
-    expect(wrapper.findAll('button').find((b) => b.text() === 'Add files')!.attributes('disabled')).toBeDefined()
+    expect(
+      wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Add files')!
+        .attributes('disabled'),
+    ).toBeDefined()
     expect(wrapper.text()).toContain('maximum of 10 files')
   })
 
@@ -121,7 +136,9 @@ describe('TicketAttachments', () => {
     expect(remove).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('Remove error-log.txt?')
 
-    Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove file')!.click()
+    Array.from(document.body.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Remove file')!
+      .click()
     await flushPromises()
 
     expect(remove).toHaveBeenCalledWith(5, 1)
@@ -135,7 +152,10 @@ describe('TicketAttachments', () => {
     await flushPromises()
     expect(wrapper.text()).toContain("Couldn't load the attachments")
 
-    await wrapper.findAll('button').find((b) => b.text() === 'Try again')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Try again')!
+      .trigger('click')
     await flushPromises()
 
     expect(list).toHaveBeenCalledTimes(2)
@@ -151,7 +171,9 @@ describe('attachments elsewhere', () => {
 
   it('describes files in the activity', () => {
     const change = (from: string | null, to: string | null) =>
-      describeChange({ kind: 'change', id: 1, author: 'Alex', createdAt: '', field: 'attachment', from, to }).map((p) => p.text).join('')
+      describeChange({ kind: 'change', id: 1, author: 'Alex', createdAt: '', field: 'attachment', from, to })
+        .map((p) => p.text)
+        .join('')
 
     expect(change(null, 'invoice.pdf')).toBe('attached invoice.pdf')
     expect(change('invoice.pdf', null)).toBe('removed the file invoice.pdf')

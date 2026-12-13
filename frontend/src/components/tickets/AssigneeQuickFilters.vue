@@ -22,7 +22,10 @@ const people = computed(() => {
   if (workload?.length) {
     return workload.map((w) => ({ key: w.assignee ?? 'none', name: w.assignee, active: w.active as number | null, high: w.high }))
   }
-  return [...team.map((name) => ({ key: name, name: name as string | null, active: null, high: 0 })), { key: 'none', name: null, active: null, high: 0 }]
+  return [
+    ...team.map((name) => ({ key: name, name: name as string | null, active: null, high: 0 })),
+    { key: 'none', name: null, active: null, high: 0 },
+  ]
 })
 
 function describe(person: { name: string | null; active: number | null; high: number }) {
@@ -54,7 +57,11 @@ function describe(person: { name: string | null; active: number | null; high: nu
       >
         {{ initials(person.name) }}
       </span>
-      <span v-else class="flex size-7 items-center justify-center rounded-full border-[1.5px] border-dashed border-ink-faint/60 text-ink-muted" aria-hidden="true">
+      <span
+        v-else
+        class="flex size-7 items-center justify-center rounded-full border-[1.5px] border-dashed border-ink-faint/60 text-ink-muted"
+        aria-hidden="true"
+      >
         <AppIcon name="userX" :size="13" />
       </span>
       <span v-if="person.active !== null" class="flex items-baseline gap-1 leading-none" aria-hidden="true">

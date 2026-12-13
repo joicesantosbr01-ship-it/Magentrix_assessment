@@ -16,6 +16,20 @@ public class CommentsAndActivityTests : ApiTestBase
         (await Client.GetFromJsonAsync<List<ActivityItem>>($"/api/tickets/{ticketId}/activity", ApiFactory.Json))!;
 
     [Fact]
+    public async Task A_new_comment_can_be_read_back_from_its_location_header()
+    {
+        var ticket = await Client.CreateAsync();
+
+        var response = await PostCommentAsync(ticket.Id, "First note.");
+        var comment = (await ReadAsync<CommentResponse>(response))!;
+
+        Assert.EndsWith($"/api/tickets/{ticket.Id}/comments/{comment.Id}", response.Headers.Location!.AbsolutePath);
+        var fetched = await Client.GetFromJsonAsync<CommentResponse>(response.Headers.Location, ApiFactory.Json);
+        Assert.Equal("First note.", fetched!.Text);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"/api/tickets/{ticket.Id}/comments/9999")).StatusCode);
+    }
+
+    [Fact]
     public async Task Comment_is_added_with_author_and_timestamp()
     {
         var ticket = await Client.CreateAsync();

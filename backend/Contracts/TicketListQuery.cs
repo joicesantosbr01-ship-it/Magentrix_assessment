@@ -35,24 +35,16 @@ public enum SortDirection
 /// <summary>
 /// Query string for GET /api/tickets. Repeat status, priority or type to match any of several values:
 /// <c>?status=Open&amp;status=InProgress</c>. Use <c>assignee=none</c> for unassigned tickets,
-/// <c>project=KEY</c> for one project, <c>sprint=active|none|id</c> for a sprint or the backlog and
-/// <c>customer=EMAIL</c> for one customer's tickets.
+/// <c>project=KEY</c> for one project and <c>customer=EMAIL</c> for one customer's tickets.
 /// </summary>
 public sealed class TicketListQuery
 {
     public const string Unassigned = "none";
-    public const string NoSprint = "none";
-    public const string ActiveSprint = "active";
 
     /// <summary>Project key; only that project's tickets are returned.</summary>
     [FromQuery(Name = "project")]
     [StringLength(20)]
     public string? Project { get; init; }
-
-    /// <summary>A sprint id, <c>active</c> for the project's running sprint, or <c>none</c> for the backlog.</summary>
-    [FromQuery(Name = "sprint")]
-    [StringLength(20)]
-    public string? Sprint { get; init; }
 
     [FromQuery(Name = "status")]
     public List<TicketStatus> Status { get; init; } = [];

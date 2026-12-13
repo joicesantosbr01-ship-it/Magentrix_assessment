@@ -2,7 +2,13 @@
 import AppIcon, { type IconName } from './AppIcon.vue'
 
 /** What to show when there is nothing to show: says why, and offers the next step. Flat, like every page section. */
-const { title, message, icon = 'inbox', tone = 'brand', headingLevel = 'p' } = defineProps<{
+const {
+  title,
+  message,
+  icon = 'inbox',
+  tone = 'brand',
+  headingLevel = 'p',
+} = defineProps<{
   title: string
   message?: string
   icon?: IconName

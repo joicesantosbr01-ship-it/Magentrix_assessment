@@ -43,13 +43,6 @@ public sealed class ActivityRecorder(ICurrentUser currentUser)
         return ev;
     }
 
-    /// <summary>
-    /// Records a move between sprints (or the backlog) by name. Always recorded: two sprints may share a name,
-    /// so the caller decides whether the sprint really changed.
-    /// </summary>
-    public void RecordSprintChange(Ticket ticket, string from, string to, DateTime at) =>
-        ticket.Events.Add(NewEvent(TicketFields.Sprint, Truncate(from), Truncate(to), at));
-
     private TicketEvent NewEvent(string field, string? from, string? to, DateTime at) => new()
     {
         Field = field,

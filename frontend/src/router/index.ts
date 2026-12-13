@@ -13,10 +13,10 @@ export const routes: RouteRecordRaw[] = [
     children: [
       { path: '', redirect: (to) => ({ name: 'board', params: to.params }) },
       { path: 'board', name: 'board', component: () => import('@/views/BoardView.vue'), meta: { title: 'Board', page: 'board' } },
-      { path: 'backlog', name: 'backlog', component: () => import('@/views/BacklogView.vue'), meta: { title: 'Backlog', page: 'backlog' } },
       { path: 'tickets', name: 'tickets', component: () => import('@/views/TicketsView.vue'), meta: { title: 'Tickets', page: 'tickets' } },
     ],
   },
+  { path: '/customers', name: 'customers', component: () => import('@/views/CustomersView.vue'), meta: { title: 'Customers' } },
   {
     path: '/tickets/:id(\\d+)',
     name: 'ticket-detail',

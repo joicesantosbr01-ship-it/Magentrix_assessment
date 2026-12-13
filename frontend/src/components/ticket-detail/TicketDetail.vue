@@ -6,7 +6,6 @@ import CommentComposer from '@/components/ticket-detail/CommentComposer.vue'
 import TicketAttachments from '@/components/ticket-detail/TicketAttachments.vue'
 import TicketDetailsPanel from '@/components/ticket-detail/TicketDetailsPanel.vue'
 import DeleteTicketDialog from '@/components/tickets/DeleteTicketDialog.vue'
-import PointsChip from '@/components/tickets/PointsChip.vue'
 import PriorityIndicator from '@/components/tickets/PriorityIndicator.vue'
 import ResponseBadge from '@/components/tickets/ResponseBadge.vue'
 import StatusBadge from '@/components/tickets/StatusBadge.vue'
@@ -17,10 +16,11 @@ import UnreviewedTag from '@/components/tickets/UnreviewedTag.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import { useUnsavedWarning } from '@/composables/useUnsavedWarning'
 import { useTicketDetail } from '@/composables/useTicketDetail'
-import { BACKLOG, useSprintsStore, type ListKey } from '@/stores/sprints'
 import { useTeamStore } from '@/stores/team'
 import { useTicketsStore } from '@/stores/tickets'
+import { useToastStore } from '@/stores/toasts'
 import type { Ticket, UpdateTicketInput } from '@/types/ticket'
 
 /**
@@ -43,7 +43,7 @@ defineSlots<{
 const route = useRoute()
 const router = useRouter()
 const tickets = useTicketsStore()
-const sprints = useSprintsStore()
+const toasts = useToastStore()
 const team = useTeamStore()
 void team.load()
 
@@ -61,6 +61,8 @@ const editSection = useTemplateRef<HTMLElement>('editSection')
 function hasUnsavedChanges() {
   return editing.value && !!editForm.value?.isDirty()
 }
+
+useUnsavedWarning(hasUnsavedChanges)
 
 defineExpose({
   /** The edit form is open with changes that haven't been saved. */
@@ -97,7 +99,6 @@ const formValues = computed<TicketFormValues | null>(() =>
         customerEmail: ticket.value.customerEmail,
         priority: ticket.value.priority,
         assignee: ticket.value.assignee ?? '',
-        storyPoints: String(ticket.value.storyPoints ?? ''),
         type: ticket.value.type,
         labels: [...ticket.value.labels],
       }
@@ -183,15 +184,18 @@ watch(confirmingLeave, async (open) => {
   }
 })
 
-// ---- sprint
+// ---- sharing
 
-const projectSprints = computed(() => (ticket.value && sprints.projectKey === ticket.value.projectKey ? sprints.sprints : []))
-const activeSprint = computed(() => projectSprints.value.find((s) => s.state === 'Active') ?? null)
-const canAddToActive = computed(() => !!activeSprint.value && !!ticket.value && ticket.value.sprintId !== activeSprint.value.id)
-
-async function moveToSprint(to: ListKey) {
-  const result = await sprints.moveTicket(id, to, undefined, { undoable: false })
-  if (result.ok) void detail.reloadActivity()
+/** The ticket's own page: the same address whatever project or filters the reader has open. */
+async function copyLink(target: Ticket) {
+  const url = new URL(router.resolve({ name: 'ticket-detail', params: { id: target.id } }).href, window.location.origin).href
+  try {
+    await navigator.clipboard.writeText(url)
+    toasts.success(`Link to ${target.key} copied`)
+  } catch {
+    // No clipboard on an insecure address, or permission refused: show the link to copy by hand.
+    toasts.warning(`Couldn't copy the link. It is ${url}`, { timeout: 20_000 })
+  }
 }
 
 // ---- deleting
@@ -216,11 +220,24 @@ function confirmDelete(target: Ticket) {
       </div>
     </div>
 
-    <EmptyState v-else-if="state === 'not-found'" heading-level="h1" icon="alert" title="Ticket not found" :message="`Ticket ${id} doesn't exist or was deleted.`">
+    <EmptyState
+      v-else-if="state === 'not-found'"
+      heading-level="h1"
+      icon="alert"
+      title="Ticket not found"
+      :message="`Ticket ${id} doesn't exist or was deleted.`"
+    >
       <slot name="not-found" />
     </EmptyState>
 
-    <EmptyState v-else-if="state === 'error' && !ticket" heading-level="h1" tone="danger" icon="alertCircle" title="Couldn't load this ticket" :message="detail.errorMessage.value">
+    <EmptyState
+      v-else-if="state === 'error' && !ticket"
+      heading-level="h1"
+      tone="danger"
+      icon="alertCircle"
+      title="Couldn't load this ticket"
+      :message="detail.errorMessage.value"
+    >
       <BaseButton variant="primary" icon="refresh" @click="detail.reload()">Try again</BaseButton>
     </EmptyState>
 
@@ -234,13 +251,12 @@ function confirmDelete(target: Ticket) {
               <TypeBadge :type="ticket.type" />
               <PriorityIndicator :priority="ticket.priority" />
               <ResponseBadge :state="ticket.responseState" :label="ticket.responseLabel" />
-              <PointsChip v-if="ticket.storyPoints !== null" :points="ticket.storyPoints" />
               <UnreviewedTag v-if="ticket.isUnreviewed" />
             </div>
           </div>
         </TicketStub>
         <div class="flex flex-wrap gap-2 pt-1">
-          <BaseButton v-if="canAddToActive" icon="flag" :disabled="saving" @click="moveToSprint(activeSprint!.id)">Add to active sprint</BaseButton>
+          <BaseButton icon="link" @click="copyLink(ticket)">Copy link</BaseButton>
           <BaseButton v-if="!editing" icon="pencil" @click="editing = true">Edit</BaseButton>
           <BaseButton variant="danger-outline" icon="trash" @click="deleting = ticket">Delete</BaseButton>
         </div>
@@ -273,14 +289,7 @@ function confirmDelete(target: Ticket) {
           </ActivityTimeline>
         </div>
 
-        <TicketDetailsPanel
-          :ticket="ticket"
-          :team="team.members"
-          :sprints="projectSprints"
-          :saving="saving"
-          @update="(changes, message) => detail.update(changes, message)"
-          @sprint="moveToSprint($event === null ? BACKLOG : $event)"
-        />
+        <TicketDetailsPanel :ticket="ticket" :team="team.members" :saving="saving" @update="(changes, message) => detail.update(changes, message)" />
       </div>
     </template>
 

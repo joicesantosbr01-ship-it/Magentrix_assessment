@@ -1,16 +1,11 @@
 const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 const dateYearFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-const timeFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
 const fullFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** "Dec 4" this year, "Dec 4, 2025" otherwise. */
 export function formatDate(iso: string, now = new Date()): string {
   const date = new Date(iso)
   return (date.getFullYear() === now.getFullYear() ? dateFormat : dateYearFormat).format(date)
-}
-
-export function formatTime(iso: string): string {
-  return timeFormat.format(new Date(iso))
 }
 
 /** "Dec 4, 2026, 9:30 AM", for tooltips and screen readers. */
@@ -37,4 +32,9 @@ export function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]!.toUpperCase())
     .join('')
+}
+
+/** A mail link to the address and nothing else: "?" or "&" in a stored address must not add a subject or a hidden copy. */
+export function mailtoLink(email: string): string {
+  return `mailto:${encodeURIComponent(email).replaceAll('%40', '@')}`
 }

@@ -41,6 +41,17 @@ describe('toast store', () => {
     expect(toasts.toasts).toHaveLength(0)
   })
 
+  it('never pushes out one that still has a delete to send', () => {
+    const toasts = useToastStore()
+    const onClose = vi.fn()
+    toasts.show('SUP-1 deleted', { action: { label: 'Undo', run: () => {} }, onClose })
+
+    for (let i = 0; i < 6; i++) toasts.success(`Saved ${i}`)
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(toasts.toasts.map((t) => t.message)).toEqual(['SUP-1 deleted', 'Saved 3', 'Saved 4', 'Saved 5'])
+  })
+
   it('shows at most four toasts, dropping the oldest', () => {
     const toasts = useToastStore()
     for (let i = 1; i <= 5; i++) toasts.success(`Toast ${i}`)

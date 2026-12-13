@@ -13,9 +13,8 @@ public static class TicketApi
         string customerEmail = "aisha@kindred.app",
         string priority = "Medium",
         string? assignee = null,
-        string? projectKey = ApiTestBase.ProjectKey,
-        int? sprintId = null) =>
-        new { title, description, customerName, customerEmail, priority, assignee, projectKey, sprintId };
+        string? projectKey = ApiTestBase.ProjectKey) =>
+        new { title, description, customerName, customerEmail, priority, assignee, projectKey };
 
     public static async Task<TicketResponse> CreateAsync(this HttpClient client, object? ticket = null)
     {
@@ -32,12 +31,4 @@ public static class TicketApi
 
     public static async Task<PagedResult<TicketResponse>> ListAsync(this HttpClient client, string query = "") =>
         (await client.GetFromJsonAsync<PagedResult<TicketResponse>>($"/api/tickets{query}", ApiFactory.Json))!;
-
-    public static async Task<SprintResponse> CreateSprintAsync(
-        this HttpClient client, object? sprint = null, string projectKey = ApiTestBase.ProjectKey)
-    {
-        var response = await client.PostAsJsonAsync($"/api/projects/{projectKey}/sprints", sprint ?? new { }, ApiFactory.Json);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<SprintResponse>(ApiFactory.Json))!;
-    }
 }

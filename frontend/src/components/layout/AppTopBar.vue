@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import ProjectSwitcher from './ProjectSwitcher.vue'
 import ProjectTabs from './ProjectTabs.vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
 import { CURRENT_USER } from '@/config'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useProjectsStore } from '@/stores/projects'
 
 /** The one navigation bar: product, project switcher, the current project's pages, and who is signed in. */
 const projects = useProjectsStore()
+const preferences = usePreferencesStore()
 </script>
 
 <template>
@@ -27,6 +30,36 @@ const projects = useProjectsStore()
       <ProjectTabs v-if="projects.current" :project-key="projects.current.key" class="hidden md:flex" />
 
       <div class="ml-auto flex shrink-0 items-center gap-2.5">
+        <!-- Apart from the project tabs: customers are listed across all projects. -->
+        <RouterLink v-slot="{ href, navigate, isActive }" :to="{ name: 'customers' }" custom>
+          <a
+            :href="href"
+            :aria-current="isActive ? 'page' : undefined"
+            aria-label="Customers"
+            :class="[
+              'flex h-9 items-center gap-1.5 rounded-(--radius-control) px-2.5 font-semibold no-underline hover:bg-white/10 focus-visible:outline-brand-300',
+              isActive ? 'bg-white/15 text-white' : 'text-brand-300 hover:text-white',
+            ]"
+            @click="navigate"
+          >
+            <AppIcon name="users" :size="17" />
+            <span class="hidden sm:inline">Customers</span>
+          </a>
+        </RouterLink>
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="preferences.shortcutsEnabled"
+          aria-label="Keyboard shortcuts"
+          :title="`Keyboard shortcuts ${preferences.shortcutsEnabled ? 'on' : 'off'}: N for a new ticket, / to search`"
+          :class="[
+            'hidden size-8 items-center justify-center rounded-(--radius-control) hover:bg-white/10 focus-visible:outline-brand-300 sm:flex',
+            preferences.shortcutsEnabled ? 'text-white' : 'text-brand-300 opacity-60',
+          ]"
+          @click="preferences.shortcutsEnabled = !preferences.shortcutsEnabled"
+        >
+          <AppIcon name="keyboard" :size="18" />
+        </button>
         <span class="hidden text-right leading-tight lg:block">
           <span class="block text-sm font-semibold">{{ CURRENT_USER.name }}</span>
           <span class="block text-xs text-brand-300">{{ CURRENT_USER.role }}</span>

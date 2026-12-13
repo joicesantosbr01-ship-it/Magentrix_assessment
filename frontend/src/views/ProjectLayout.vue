@@ -5,9 +5,11 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import TicketDrawer from '@/components/ticket-detail/TicketDrawer.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useOpenTicket } from '@/composables/useTicketLink'
+import { useTicketQueue } from '@/composables/useTicketQueue'
+import { useBoardStore } from '@/stores/board'
 import { useProjectsStore } from '@/stores/projects'
-import { useSprintsStore } from '@/stores/sprints'
 import { useTicketsStore } from '@/stores/tickets'
+import { TICKET_STATUSES } from '@/types/ticket'
 
 /**
  * Resolves the project in the URL and makes it the current one for every store, then shows the page.
@@ -17,14 +19,24 @@ import { useTicketsStore } from '@/stores/tickets'
 const { projectKey } = defineProps<{ projectKey: string }>()
 
 const projects = useProjectsStore()
-const sprints = useSprintsStore()
 const tickets = useTicketsStore()
+const board = useBoardStore()
 void projects.load()
 
 const project = computed(() => projects.find(projectKey))
 
-// A ticket opened from the board, backlog or list slides in over the page (?ticket=12).
+// A ticket opened from the board or list slides in over the page (?ticket=12).
 const openTicket = useOpenTicket()
+const route = useRoute()
+
+/** The tickets listed on the page behind the panel: the list's rows, or the board column that holds the ticket. */
+function listedWith(id: number): readonly number[] {
+  if (route.name === 'tickets') return tickets.listIds
+  if (route.name !== 'board') return []
+  const status = TICKET_STATUSES.find((s) => board.columns[s].ids.includes(id))
+  return status ? board.cardsIn(status).map((t) => t.id) : []
+}
+const queue = useTicketQueue(() => openTicket.id.value, listedWith)
 
 watch(
   () => project.value?.key ?? null,
@@ -32,7 +44,6 @@ watch(
     if (!key) return
     if (previous && previous !== key) tickets.resetList()
     projects.setCurrent(key)
-    void sprints.load(key)
   },
   { immediate: true },
 )
@@ -58,7 +69,6 @@ watch(
 
 const notFound = computed(() => projects.status === 'ready' && !rechecking.value && !project.value)
 // The router titles the page before it is known that the project doesn't exist ("Board · Support Desk").
-const route = useRoute()
 watchEffect(
   () => {
     void route.path // every page under an unknown key is the same not-found page
@@ -71,10 +81,15 @@ watchEffect(
 <template>
   <template v-if="project">
     <RouterView :key="project.key" />
-    <TicketDrawer :ticket-id="openTicket.id.value" @close="openTicket.close()" />
+    <TicketDrawer :ticket-id="openTicket.id.value" :queue="queue" @show="openTicket.show($event)" @close="openTicket.close()" />
   </template>
   <div v-else-if="projects.status === 'error'">
-    <EmptyState tone="danger" icon="alertCircle" title="Couldn't load projects" message="The server can't be reached. Check that the API is running, then try again.">
+    <EmptyState
+      tone="danger"
+      icon="alertCircle"
+      title="Couldn't load projects"
+      message="The server can't be reached. Check that the API is running, then try again."
+    >
       <BaseButton variant="primary" icon="refresh" @click="projects.load()">Try again</BaseButton>
     </EmptyState>
   </div>

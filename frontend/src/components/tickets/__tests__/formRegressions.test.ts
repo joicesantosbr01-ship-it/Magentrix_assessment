@@ -46,7 +46,6 @@ const VALID: TicketFormValues = {
   customerEmail: 'maria@example.com',
   priority: 'Medium',
   assignee: '',
-  storyPoints: '',
   type: 'Question',
   labels: [],
 }
@@ -54,7 +53,9 @@ const VALID: TicketFormValues = {
 describe('TicketForm', () => {
   it('does not submit while the labels box holds text that cannot be a label', async () => {
     const submit = vi.fn().mockResolvedValue({ ok: true })
-    const wrapper = track(mount(TicketForm, { props: { initial: VALID, mode: 'create', submit, submitLabel: 'Create ticket' }, attachTo: document.body }))
+    const wrapper = track(
+      mount(TicketForm, { props: { initial: VALID, mode: 'create', submit, submitLabel: 'Create ticket' }, attachTo: document.body }),
+    )
     const labels = wrapper.findAll('input').at(-1)!
 
     await labels.setValue('needs_review')
@@ -79,17 +80,19 @@ describe('TicketForm', () => {
   })
 
   it('shows a server refusal that names no field on the form', async () => {
-    const submit = vi.fn().mockResolvedValue({ ok: false, fieldErrors: { sprintId: 'That sprint is already completed.' } })
+    const submit = vi.fn().mockResolvedValue({ ok: false, fieldErrors: { projectKey: 'That project does not exist.' } })
     const wrapper = track(mount(TicketForm, { props: { initial: VALID, mode: 'create', submit, submitLabel: 'Create ticket' } }))
 
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toBe('That sprint is already completed.')
+    expect(wrapper.get('[role="alert"]').text()).toBe('That project does not exist.')
   })
 
   it('clears a field message as soon as the typed value is valid, without waiting for blur', async () => {
-    const wrapper = track(mount(TicketForm, { props: { initial: { ...VALID, title: 'ab' }, mode: 'edit', submit: vi.fn(), submitLabel: 'Save changes' } }))
+    const wrapper = track(
+      mount(TicketForm, { props: { initial: { ...VALID, title: 'ab' }, mode: 'edit', submit: vi.fn(), submitLabel: 'Save changes' } }),
+    )
     await wrapper.get('form').trigger('submit')
     expect(wrapper.text()).toContain(MESSAGES.title)
 

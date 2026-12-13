@@ -61,15 +61,15 @@ async function submit() {
   if (result.ok) {
     open.value = false
     toasts.success(`Project ${result.project.name} created`)
-    // A new project has no tickets or sprints yet, so the backlog is where work starts.
-    await router.push({ name: 'backlog', params: { key: result.project.key } })
+    await router.push({ name: 'board', params: { key: result.project.key } })
     return
   }
 
   const error = result.error
   if (error.isConflict) errors.key = `${values.key} is already used by another project.`
   else if (error.fieldErrors.name || error.fieldErrors.key) Object.assign(errors, { name: error.fieldErrors.name, key: error.fieldErrors.key })
-  else toasts.error(error.isNetworkError ? "Couldn't create the project: the server can't be reached." : `Couldn't create the project: ${error.message}`)
+  else
+    toasts.error(error.isNetworkError ? "Couldn't create the project: the server can't be reached." : `Couldn't create the project: ${error.message}`)
   focusFirstError()
 }
 </script>

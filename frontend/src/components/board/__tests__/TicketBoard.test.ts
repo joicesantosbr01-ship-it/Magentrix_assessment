@@ -10,13 +10,12 @@ import { useToastStore } from '@/stores/toasts'
 import { makeTicket } from '@/test/factories'
 import type { Ticket, TicketStatus } from '@/types/ticket'
 
-const SPRINT = 7
 // Each test gets its own store, and boards are unmounted after it, so no earlier board can act on a later test's store.
 let pinia: Pinia
 enableAutoUnmount(afterEach)
 
 function card(id: number, status: TicketStatus, overrides: Partial<Ticket> = {}) {
-  return makeTicket({ id, status, sprintId: SPRINT, sprintName: 'Sprint 1', ...overrides })
+  return makeTicket({ id, status, ...overrides })
 }
 
 async function mountBoard(byStatus: Partial<Record<TicketStatus, Ticket[]>>, props = {}) {
@@ -24,12 +23,13 @@ async function mountBoard(byStatus: Partial<Record<TicketStatus, Ticket[]>>, pro
     const items = byStatus[query.status![0]!] ?? []
     return { items, totalCount: items.length, page: 1, pageSize: 50 }
   })
-  await useBoardStore(pinia).load('SUP', SPRINT, { search: '', priority: [], assignee: null })
+  await useBoardStore(pinia).load('SUP', { search: '', priority: [], type: [], label: null, assignee: null })
 
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { render: () => null } },
+      { path: '/projects/:key/tickets', name: 'tickets', component: { render: () => null } },
       { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
     ],
   })
@@ -65,7 +65,9 @@ describe('TicketBoard', () => {
   })
 
   it('a card shows its key, title, customer and response state, and links to the ticket', async () => {
-    const wrapper = await mountBoard({ Open: [card(12, 'Open', { title: 'SSO login loops', customerName: 'Marco Ruiz', responseLabel: 'Due in 29m' })] })
+    const wrapper = await mountBoard({
+      Open: [card(12, 'Open', { title: 'SSO login loops', customerName: 'Marco Ruiz', responseLabel: 'Due in 29m' })],
+    })
     const first = column(wrapper, 'Open').get('[data-card]')
 
     expect(first.text()).toContain('SUP')
@@ -131,6 +133,7 @@ describe('TicketBoard', () => {
   it('returns the card and says so when the move cannot be saved', async () => {
     const wrapper = await mountBoard({ Open: [card(1, 'Open')] })
     vi.spyOn(ticketsApi, 'update').mockRejectedValue(new ApiError(0, 'Network error'))
+    vi.spyOn(ticketsApi, 'get').mockResolvedValue(card(1, 'Open'))
 
     await column(wrapper, 'Open').get('[data-card]').trigger('keydown', { key: 'ArrowRight', shiftKey: true })
     await flushPromises()
@@ -143,7 +146,10 @@ describe('TicketBoard', () => {
     const wrapper = await mountBoard({}, { filtersActive: true })
 
     expect(wrapper.text()).toContain('No tickets match these filters')
-    await wrapper.findAll('button').find((b) => b.text() === 'Clear all filters')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Clear all filters')!
+      .trigger('click')
     expect(wrapper.emitted('clearFilters')).toHaveLength(1)
   })
 
@@ -153,12 +159,59 @@ describe('TicketBoard', () => {
         ? { items: [card(1, 'Closed'), card(2, 'Closed')], totalCount: 120, page: 1, pageSize: 50 }
         : { items: [], totalCount: 0, page: 1, pageSize: 50 },
     )
-    await useBoardStore(pinia).load('SUP', SPRINT, { search: '', priority: [], assignee: null })
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }, { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } }] })
+    await useBoardStore(pinia).load('SUP', { search: '', priority: [], type: [], label: null, assignee: null })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { render: () => null } },
+        { path: '/projects/:key/tickets', name: 'tickets', component: { render: () => null } },
+        { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
+      ],
+    })
     const wrapper = mount(TicketBoard, { global: { plugins: [pinia, router] } })
     await flushPromises()
 
     expect(column(wrapper, 'Closed').text()).toContain('2 of 120')
     expect(column(wrapper, 'Closed').text()).toContain('Show more')
+  })
+})
+
+describe('TicketBoard: collapsing Closed', () => {
+  beforeEach(() => localStorage.clear())
+
+  const collapse = (wrapper: Awaited<ReturnType<typeof mountBoard>>) =>
+    wrapper.get('button[aria-label="Collapse the Closed column"]').trigger('click')
+
+  it('narrows the column to its name and count, and is remembered', async () => {
+    const wrapper = await mountBoard({ Closed: [card(3, 'Closed')] })
+
+    await collapse(wrapper)
+    await flushPromises()
+
+    expect(keys(wrapper, 'Closed')).toEqual([])
+    expect(column(wrapper, 'Closed').text()).toMatch(/Closed\s*1\s*ticket/)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Expand the Closed column')
+    expect(localStorage.getItem('supportdesk.board.closedCollapsed')).toBe('true')
+
+    await wrapper.get('button[aria-label="Expand the Closed column"]').trigger('click')
+    expect(keys(wrapper, 'Closed')).toHaveLength(1)
+  })
+
+  it('only Closed can be collapsed', async () => {
+    const wrapper = await mountBoard({})
+
+    expect(wrapper.findAll('button[aria-label^="Collapse"]')).toHaveLength(1)
+  })
+
+  it('still takes a card moved to it, and focus goes to the button that shows it', async () => {
+    vi.spyOn(ticketsApi, 'update').mockResolvedValue(card(1, 'Closed', { version: 2 }))
+    const wrapper = await mountBoard({ Resolved: [card(1, 'Resolved')] })
+    await collapse(wrapper)
+
+    await column(wrapper, 'Resolved').get('[data-card]').trigger('keydown', { key: 'ArrowRight', shiftKey: true })
+    await flushPromises()
+
+    expect(column(wrapper, 'Closed').text()).toMatch(/Closed\s*1\s*ticket/)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Expand the Closed column')
   })
 })

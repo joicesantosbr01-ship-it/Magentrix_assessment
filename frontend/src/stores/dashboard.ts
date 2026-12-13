@@ -5,6 +5,7 @@ import { isAbortError } from '@/api/client'
 import { dashboardApi } from '@/api/dashboard'
 import { useProjectsStore } from '@/stores/projects'
 import { toApiError, useTicketsStore } from '@/stores/tickets'
+import { apiProjectKey } from '@/types/project'
 import type { DashboardSummary } from '@/types/ticket'
 
 const FRESH_MS = 5_000
@@ -28,7 +29,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     loading.value = true
     error.value = null
     try {
-      summary.value = await dashboardApi.summary(projectKey, { signal: current.signal })
+      summary.value = await dashboardApi.summary(apiProjectKey(projectKey), { signal: current.signal })
       loadedAt.value = new Date()
     } catch (e) {
       if (isAbortError(e)) return

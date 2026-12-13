@@ -4,6 +4,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
+import EditConflict from './EditConflict.vue'
 import LabelsInput from './LabelsInput.vue'
 import { TICKET_PRIORITIES, TICKET_TYPES, type TicketPriority, type TicketType } from '@/types/ticket'
 import { PRIORITY_LABELS, TYPE_LABELS } from '@/utils/labels'
@@ -17,8 +18,6 @@ export interface TicketFormValues {
   priority: TicketPriority
   /** '' = unassigned. */
   assignee: string
-  /** '' = not estimated. Only used when creating. */
-  storyPoints: string
   type: TicketType
   labels: string[]
 }
@@ -54,7 +53,7 @@ defineSlots<{ default?(): unknown }>()
 
 const values = reactive<TicketFormValues>({ ...initial })
 const errors = reactive<FieldErrors<TicketFormField>>({})
-/** A server refusal that names no field on this form (e.g. the sprint was completed meanwhile). */
+/** A server refusal that names no field on this form. */
 const formError = shallowRef('')
 const submitting = shallowRef(false)
 const form = useTemplateRef<HTMLFormElement>('form')
@@ -73,6 +72,27 @@ defineExpose({ isDirty })
 /** The ticket as the form last took it in: a field still equal to this one hasn't been touched. */
 let base: TicketFormValues = { ...initial, labels: [...initial.labels] }
 
+/** The fields a person writes, and so the ones two people can write differently. */
+const TEXT_FIELDS = ['title', 'description', 'customerName', 'customerEmail'] as const
+type TextField = (typeof TEXT_FIELDS)[number]
+const isText = (key: TicketFormField): key is TextField => (TEXT_FIELDS as readonly string[]).includes(key)
+
+/** For a field the manager has typed in and someone else saved meanwhile: the saved text, until they choose. */
+const conflicts = reactive<Partial<Record<TextField, string>>>({})
+/** Conflicts still to be answered; typing the saved text answers one too. */
+const unresolved = () => TEXT_FIELDS.filter((key) => conflicts[key] !== undefined && values[key].trim() !== conflicts[key])
+
+function keepMine(key: TextField) {
+  delete conflicts[key]
+  if (unresolved().length === 0) formError.value = ''
+}
+
+function useTheirs(key: TextField) {
+  values[key] = conflicts[key]!
+  keepMine(key)
+  revalidate(key)
+}
+
 // The ticket can change while the form is open (a field saved from the details panel, or a reload):
 // take the new value for every field the manager hasn't touched, and keep whatever they typed.
 // The form's own save is skipped: its optimistic copy and the rollback after a failure are not news,
@@ -80,7 +100,14 @@ let base: TicketFormValues = { ...initial, labels: [...initial.labels] }
 function adopt(next: TicketFormValues) {
   if (submitting.value) return
   for (const key of Object.keys(next) as TicketFormField[]) {
-    if (same(values[key], base[key]) && !same(next[key], base[key])) Object.assign(values, { [key]: copy(next[key]) })
+    if (same(next[key], base[key])) continue
+    if (same(values[key], base[key])) {
+      Object.assign(values, { [key]: copy(next[key]) })
+      if (isText(key)) delete conflicts[key]
+    } else if (mode === 'edit' && isText(key)) {
+      if (values[key].trim() === next[key]) delete conflicts[key]
+      else conflicts[key] = next[key] as string
+    }
   }
   base = { ...next, labels: [...next.labels] }
 }
@@ -89,10 +116,6 @@ watch(() => initial, adopt)
 
 const priorityOptions: SelectOption<TicketPriority>[] = TICKET_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))
 const typeOptions: SelectOption<TicketType>[] = TICKET_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))
-const pointOptions: SelectOption<string>[] = [
-  { value: '', label: 'Not estimated' },
-  ...[1, 2, 3, 5, 8, 13, 21].map((n) => ({ value: String(n), label: n === 1 ? '1 point' : `${n} points` })),
-]
 const assigneeOptions = computed<SelectOption<string>[]>(() => [
   { value: '', label: 'Unassigned' },
   ...team.map((name) => ({ value: name, label: name })),
@@ -126,6 +149,10 @@ onMounted(() => {
 
 async function onSubmit() {
   formError.value = ''
+  if (unresolved().length > 0) {
+    formError.value = 'Someone else changed what you are editing. Choose which text to keep, then save.'
+    return
+  }
   const local = validateTicket(textFields())
   // Text left in the labels box is added now; text that can't be a label stops the submit, so it isn't lost.
   const labelsAccepted = labelsInput.value?.commit() ?? true
@@ -156,13 +183,8 @@ async function onSubmit() {
 
 <template>
   <form ref="form" novalidate class="flex flex-col gap-4" @submit.prevent="onSubmit">
-    <BaseInput
-      v-model="values.title"
-      label="Title"
-      :maxlength="LIMITS.titleMax"
-      :error="errors.title"
-      @update:model-value="revalidate('title')"
-    />
+    <BaseInput v-model="values.title" label="Title" :maxlength="LIMITS.titleMax" :error="errors.title" @update:model-value="revalidate('title')" />
+    <EditConflict v-if="conflicts.title !== undefined" field="title" :theirs="conflicts.title" @use="useTheirs('title')" @keep="keepMine('title')" />
     <BaseTextarea
       v-model="values.description"
       label="Description"
@@ -170,6 +192,13 @@ async function onSubmit() {
       :maxlength="LIMITS.descriptionMax"
       :error="errors.description"
       @update:model-value="revalidate('description')"
+    />
+    <EditConflict
+      v-if="conflicts.description !== undefined"
+      field="description"
+      :theirs="conflicts.description"
+      @use="useTheirs('description')"
+      @keep="keepMine('description')"
     />
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <BaseInput
@@ -190,14 +219,26 @@ async function onSubmit() {
         @update:model-value="revalidate('customerEmail')"
       />
     </div>
-    <div v-if="mode === 'create'" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <EditConflict
+      v-if="conflicts.customerName !== undefined"
+      field="customer name"
+      :theirs="conflicts.customerName"
+      @use="useTheirs('customerName')"
+      @keep="keepMine('customerName')"
+    />
+    <EditConflict
+      v-if="conflicts.customerEmail !== undefined"
+      field="customer email"
+      :theirs="conflicts.customerEmail"
+      @use="useTheirs('customerEmail')"
+      @keep="keepMine('customerEmail')"
+    />
+    <div v-if="mode === 'create'" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <BaseSelect v-model="values.priority" label="Priority" :options="priorityOptions" :error="errors.priority" />
       <BaseSelect v-model="values.assignee" label="Assignee" :options="assigneeOptions" :error="errors.assignee" />
       <BaseSelect v-model="values.type" label="Type" :options="typeOptions" :error="errors.type" />
-      <BaseSelect v-model="values.storyPoints" label="Story points" :options="pointOptions" :error="errors.storyPoints" />
     </div>
     <LabelsInput v-if="mode === 'create'" ref="labelsInput" v-model="values.labels" :suggestions="labelSuggestions" :error="errors.labels" />
-    <slot />
     <p v-if="formError" role="alert" class="text-sm text-high-fg">{{ formError }}</p>
     <div class="flex justify-end gap-2 pt-1">
       <BaseButton :disabled="submitting" @click="emit('cancel')">Cancel</BaseButton>

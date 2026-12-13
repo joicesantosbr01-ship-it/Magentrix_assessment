@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { projectsApi, sprintsApi } from '@/api/projects'
+import { projectsApi } from '@/api/projects'
 import ProjectSwitcher from '@/components/layout/ProjectSwitcher.vue'
 import { useProjectsStore } from '@/stores/projects'
 import { useTicketsStore } from '@/stores/tickets'
@@ -10,8 +10,8 @@ import type { Project } from '@/types/project'
 import ProjectLayout from '@/views/ProjectLayout.vue'
 
 const projects: Project[] = [
-  { id: 1, key: 'BILL', name: 'Billing', activeTickets: 8, activeSprintName: 'Sprint 2', createdAt: '2026-11-01T09:00:00Z' },
-  { id: 2, key: 'TECH', name: 'Technical', activeTickets: 11, activeSprintName: null, createdAt: '2026-11-01T09:00:00Z' },
+  { id: 1, key: 'BILL', name: 'Billing', activeTickets: 8, createdAt: '2026-11-01T09:00:00Z' },
+  { id: 2, key: 'TECH', name: 'Technical', activeTickets: 11, createdAt: '2026-11-01T09:00:00Z' },
 ]
 
 const Page = { template: '<p>project page</p>' }
@@ -27,7 +27,6 @@ function makeRouter() {
         props: (route) => ({ projectKey: String(route.params.key) }),
         children: [
           { path: 'board', name: 'board', component: Page },
-          { path: 'backlog', name: 'backlog', component: Page },
           { path: 'tickets', name: 'tickets', component: Page },
         ],
       },
@@ -49,17 +48,15 @@ beforeEach(() => {
   document.body.innerHTML = ''
   localStorage.clear()
   vi.spyOn(projectsApi, 'list').mockResolvedValue(projects)
-  vi.spyOn(sprintsApi, 'list').mockResolvedValue([])
 })
 
 describe('ProjectLayout', () => {
-  it('makes the project in the URL the current one, remembers it and loads its sprints', async () => {
+  it('makes the project in the URL the current one, and remembers it', async () => {
     const { wrapper } = await mountAt('/projects/TECH/board')
 
     expect(wrapper.text()).toBe('project page')
     expect(useProjectsStore().current?.name).toBe('Technical')
     expect(localStorage.getItem('supportdesk.project')).toBe('TECH')
-    expect(sprintsApi.list).toHaveBeenCalledWith('TECH', expect.anything())
   })
 
   it('says so when the project does not exist, with a way to the project list', async () => {
@@ -92,14 +89,14 @@ describe('ProjectLayout', () => {
 })
 
 describe('ProjectSwitcher', () => {
-  it('lists every project with its running sprint, and links to the same page without the old filters', async () => {
+  it('lists every project with its active tickets, and links to the same page without the old filters', async () => {
     const router = makeRouter()
-    await router.push('/projects/BILL/backlog?priority=High')
+    await router.push('/projects/BILL/tickets?priority=High')
     await router.isReady()
     const store = useProjectsStore()
     await store.load()
     store.setCurrent('BILL')
-    store.lastPage = 'backlog'
+    store.lastPage = 'tickets'
     const wrapper = mount(ProjectSwitcher, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
 
@@ -109,11 +106,13 @@ describe('ProjectSwitcher', () => {
     await flushPromises()
 
     const links = wrapper.findAll('a[role="menuitem"]')
-    expect(links.map((a) => a.attributes('href'))).toEqual(['/projects/BILL/backlog', '/projects/TECH/backlog', '/projects'])
-    expect(links[0]!.text()).toContain('Sprint 2')
-    expect(links[1]!.text()).toContain('No active sprint')
-    expect(links[0]!.attributes('aria-current')).toBe('true')
-    expect(document.activeElement).toBe(links[0]!.element)
+    expect(links.map((a) => a.attributes('href'))).toEqual(['/projects/ALL/tickets', '/projects/BILL/tickets', '/projects/TECH/tickets', '/projects'])
+    expect(links[0]!.text()).toContain('All projects')
+    expect(links[0]!.text()).toContain('19 open or in progress')
+    expect(links[1]!.text()).toContain('8 open or in progress')
+    expect(links[2]!.text()).toContain('11 open or in progress')
+    expect(links[1]!.attributes('aria-current')).toBe('true')
+    expect(document.activeElement).toBe(links[1]!.element)
   })
 
   it('closes on Escape and returns focus to the button', async () => {

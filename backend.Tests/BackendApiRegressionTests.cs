@@ -156,7 +156,7 @@ public class BackendApiRegressionTests : ApiTestBase
 
     [Theory]
     [InlineData("""{"title":"New title","priority":"Urgent","version":1}""", "priority", "Priority must be one of Low, Medium, High.")]
-    [InlineData("""{"storyPoints":2.5,"version":1}""", "storyPoints", "Story points must be a whole number.")]
+    [InlineData("""{"version":2.5}""", "version", "Version must be a whole number.")]
     [InlineData("""{"version":1""", "body", ValidationErrors.InvalidJsonMessage)]
     [InlineData("not json", "body", ValidationErrors.InvalidJsonMessage)]
     public async Task Wrong_json_types_get_a_plain_message_without_type_names(string json, string field, string message)
@@ -188,18 +188,6 @@ public class BackendApiRegressionTests : ApiTestBase
         Assert.Equal(ProblemJson, noContentType.Content.Headers.ContentType?.MediaType);
         Assert.Equal(HttpStatusCode.BadRequest, invalidComment.StatusCode);
         Assert.Equal(ProblemJson, invalidComment.Content.Headers.ContentType?.MediaType);
-    }
-
-    [Theory]
-    [InlineData(-7)]
-    [InlineData(0)]
-    public async Task Create_rejects_a_sprint_id_below_1_like_patch_does(int sprintId)
-    {
-        var response = await Client.PostAsJsonAsync("/api/tickets", TicketApi.NewTicket(sprintId: sprintId), ApiFactory.Json);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await ReadAsync<ValidationProblemDetails>(response);
-        Assert.Contains("sprintId", problem!.Errors.Keys);
     }
 
     [Fact]

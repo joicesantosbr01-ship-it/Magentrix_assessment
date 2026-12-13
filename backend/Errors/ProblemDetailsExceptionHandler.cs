@@ -20,18 +20,18 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
                 Title = "Not found",
                 Detail = e.Message,
             },
-            ConflictException e => new ProblemDetails
+            ConflictException e => WithCode(new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
                 Title = e.Title,
                 Detail = e.Message,
-            },
-            DbUpdateConcurrencyException => new ProblemDetails
+            }, e.Code),
+            DbUpdateConcurrencyException => WithCode(new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
                 Title = ConflictException.StaleTitle,
                 Detail = "Reload the ticket to see the latest version, then try again.",
-            },
+            }, ConflictException.StaleVersionCode),
             RequestValidationException e => new ValidationProblemDetails(
                 new Dictionary<string, string[]> { [e.Field] = [e.Message] })
             {
@@ -59,5 +59,15 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
             ProblemDetails = problem,
             Exception = exception,
         });
+    }
+
+    private static ProblemDetails WithCode(ProblemDetails problem, string? code)
+    {
+        if (code is not null)
+        {
+            problem.Extensions["code"] = code;
+        }
+
+        return problem;
     }
 }

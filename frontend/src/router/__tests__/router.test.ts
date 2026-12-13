@@ -6,7 +6,7 @@ import { useProjectsStore } from '@/stores/projects'
 import type { Project } from '@/types/project'
 
 function project(key: string, name: string): Project {
-  return { id: key.length, key, name, activeTickets: 0, activeSprintName: null, createdAt: '2026-11-01T09:00:00Z' }
+  return { id: key.length, key, name, activeTickets: 0, createdAt: '2026-11-01T09:00:00Z' }
 }
 
 describe('router', () => {
@@ -30,7 +30,6 @@ describe('router', () => {
 
   it.each([
     ['/projects/BILL/board', 'board'],
-    ['/projects/BILL/backlog', 'backlog'],
     ['/projects/BILL/tickets', 'tickets'],
   ])('resolves %s to the project’s %s page', (path, name) => {
     const route = router.resolve(path)
@@ -62,8 +61,8 @@ describe('router', () => {
   })
 
   it('rewrites a lower-case project key to the real one and opens the board by default', async () => {
-    await router.push('/projects/tech/backlog')
-    expect(router.currentRoute.value.fullPath).toBe('/projects/TECH/backlog')
+    await router.push('/projects/tech/tickets')
+    expect(router.currentRoute.value.fullPath).toBe('/projects/TECH/tickets')
 
     await router.push('/projects/BILL')
     expect(router.currentRoute.value.fullPath).toBe('/projects/BILL/board')

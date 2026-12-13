@@ -10,7 +10,10 @@ const change = (field: string, from: string | null, to: string | null): ChangeIt
   from,
   to,
 })
-const sentence = (item: ChangeItem) => describeChange(item).map((p) => p.text).join('')
+const sentence = (item: ChangeItem) =>
+  describeChange(item)
+    .map((p) => p.text)
+    .join('')
 
 describe('describeChange', () => {
   it.each([

@@ -1,15 +1,17 @@
 <script lang="ts">
 import { reactive } from 'vue'
+import { commentDrafts } from '@/utils/commentDrafts'
 
 /**
- * Unsent comments by ticket, for as long as the app is open: closing the panel or moving to another
- * ticket keeps a half-written note with its own ticket instead of losing it or posting it elsewhere.
- * Shared by every composer, so one that opens again while its ticket's comment is still being posted
- * shows that post in progress, and the box empties when it is saved.
+ * Tickets whose comment is being posted. Shared by every composer, so one that opens again while its ticket's comment
+ * is still on its way shows that post in progress, and the box empties when it is saved.
  */
-const drafts = reactive(new Map<number, string>())
-/** Tickets whose comment is being posted. */
 const postingIds = reactive(new Set<number>())
+
+// A half-written note lives only as long as the page, so leaving the page asks first, whichever ticket it is on.
+window.addEventListener('beforeunload', (event) => {
+  if ([...commentDrafts.values()].some((draft) => draft.trim())) event.preventDefault()
+})
 </script>
 
 <script setup lang="ts">
@@ -24,8 +26,8 @@ const { ticketId, post } = defineProps<{ ticketId: number; post: (text: string) 
 
 const id = useId()
 const text = computed<string>({
-  get: () => drafts.get(ticketId) ?? '',
-  set: (value) => (value ? drafts.set(ticketId, value) : drafts.delete(ticketId)),
+  get: () => commentDrafts.get(ticketId) ?? '',
+  set: (value) => (value ? commentDrafts.set(ticketId, value) : commentDrafts.delete(ticketId)),
 })
 const posting = computed(() => postingIds.has(ticketId))
 
@@ -37,7 +39,7 @@ async function submit() {
   const target = ticketId
   postingIds.add(target)
   try {
-    if (await post(text.value.trim())) drafts.delete(target)
+    if (await post(text.value.trim())) commentDrafts.delete(target)
   } finally {
     postingIds.delete(target)
   }

@@ -13,12 +13,7 @@ const app = createApp(App)
 app.use(createPinia())
 app.use(router)
 
-// Leaving a page sends deletes still inside their Undo window instead of losing them.
-// Filter changes on the same page (query only) don't count as leaving.
-router.beforeEach((to, from) => {
-  if (to.path !== from.path) void useTicketsStore().flushPendingDeletes()
-})
-// Closing or reloading the tab, or typing another address, ends the Undo window too: without this the
+// Closing or reloading the tab, or typing another address, ends the Undo window: without this the
 // timer dies with the page and a confirmed delete never reaches the server. The requests use keepalive.
 window.addEventListener('pagehide', () => void useTicketsStore().flushPendingDeletes())
 app.mount('#app')

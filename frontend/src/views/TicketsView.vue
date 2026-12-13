@@ -1,28 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import AttentionStrip from '@/components/dashboard/AttentionStrip.vue'
-import StatusBar from '@/components/dashboard/StatusBar.vue'
 import AssigneeQuickFilters from '@/components/tickets/AssigneeQuickFilters.vue'
 import CreateTicketDialog from '@/components/tickets/CreateTicketDialog.vue'
 import DeleteTicketDialog from '@/components/tickets/DeleteTicketDialog.vue'
 import StatusSelect from '@/components/tickets/StatusSelect.vue'
 import TicketFilters from '@/components/tickets/TicketFilters.vue'
 import TicketTable from '@/components/tickets/TicketTable.vue'
-import ViewTabs from '@/components/tickets/ViewTabs.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import SkeletonRows from '@/components/ui/SkeletonRows.vue'
 import { toSearchParams } from '@/api/tickets'
-import { DEFAULT_LIST_QUERY, useListQuery } from '@/composables/useListQuery'
+import { DEFAULT_LIST_QUERY, hasActiveFilters, useListQuery } from '@/composables/useListQuery'
 import { useNow } from '@/composables/useNow'
+import { useShortcuts } from '@/composables/useShortcuts'
 import { useCustomersStore } from '@/stores/customers'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useLabelsStore } from '@/stores/labels'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useProjectsStore } from '@/stores/projects'
-import { useSprintsStore } from '@/stores/sprints'
 import { useTeamStore } from '@/stores/team'
 import { useTicketsStore } from '@/stores/tickets'
+import { apiProjectKey } from '@/types/project'
 import type { Ticket, TicketStatus, TicketView } from '@/types/ticket'
 import { STATUS_LABELS } from '@/utils/labels'
 
@@ -30,7 +30,6 @@ import { STATUS_LABELS } from '@/utils/labels'
 const projects = useProjectsStore()
 const dashboard = useDashboardStore()
 const tickets = useTicketsStore()
-const sprints = useSprintsStore()
 const team = useTeamStore()
 const list = useListQuery()
 const labels = useLabelsStore()
@@ -48,13 +47,13 @@ watch(
   },
   { immediate: true },
 )
-const query = computed(() => ({ ...list.query.value, project: project.value?.key ?? null }))
+const query = computed(() => ({ ...list.query.value, project: apiProjectKey(project.value?.key) }))
 
 // Refetch only when the request would actually differ (not on every route object change).
 watch(
   () => toSearchParams(query.value).toString(),
   () => {
-    if (query.value.project) void tickets.fetchList(query.value)
+    if (project.value) void tickets.fetchList(query.value)
   },
   { immediate: true },
 )
@@ -69,7 +68,7 @@ const tableEl = () => tableWrap.value
  */
 let reloadWaiting = false
 function reloadQuietly() {
-  if (!query.value.project) return
+  if (!project.value) return
   if (tableEl()?.contains(document.activeElement)) {
     reloadWaiting = true
     return
@@ -81,7 +80,7 @@ function reloadQuietly() {
 function onTableFocusout(event: FocusEvent) {
   if (!reloadWaiting || tableEl()?.contains(event.relatedTarget as Node | null)) return
   reloadWaiting = false
-  if (query.value.project) void tickets.refresh({ quiet: true })
+  if (project.value) void tickets.refresh({ quiet: true })
 }
 
 // An edit made here or in the side panel (or a create or delete) can add a row, take one out of the
@@ -98,7 +97,7 @@ onBeforeUnmount(() => clearTimeout(reconcileTimer))
 
 // Response targets run down with the clock ("Due in 30m" becomes "Overdue"), and so do the figures.
 watch(useNow(), () => {
-  if (document.visibilityState === 'hidden' || !query.value.project) return
+  if (document.visibilityState === 'hidden' || !project.value) return
   void dashboard.refresh()
   reloadQuietly()
 })
@@ -114,10 +113,16 @@ watch(empty, (isEmpty) => {
   }
 })
 
-const activeStatus = computed(() => (list.query.value.status.length === 1 ? list.query.value.status[0]! : null))
-const sprintOptions = computed(() =>
-  sprints.sprints.filter((s) => s.state !== 'Active').map((s) => ({ value: String(s.id), label: s.state === 'Completed' ? `${s.name} (completed)` : s.name })),
-)
+/**
+ * The project's tickets per status, for the status chips. They are project totals, so they are only shown while
+ * nothing else narrows the list: then each number is what its chip lists.
+ */
+const statusCounts = computed(() => {
+  const summary = dashboard.summary
+  if (!summary || hasActiveFilters({ ...list.query.value, status: [] })) return null
+  const { open, inProgress, resolved, closed } = summary.byStatus
+  return { All: summary.total, Open: open, InProgress: inProgress, Resolved: resolved, Closed: closed }
+})
 
 function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`
@@ -130,11 +135,15 @@ const headline = computed(() => {
   const parts: string[] = []
   if (summary.overdue) parts.push(`${plural(summary.overdue, 'ticket is', 'tickets are')} past the response target`)
   if (summary.unreviewed) parts.push(`${plural(summary.unreviewed, 'ticket hasn’t', 'tickets haven’t')} been reviewed`)
+  if (parts.length === 0) {
+    if (summary.highOpen) parts.push(`${plural(summary.highOpen, 'high priority ticket is', 'high priority tickets are')} open`)
+    if (summary.unassignedOpen) parts.push(`${plural(summary.unassignedOpen, 'ticket has nobody on it', 'tickets have nobody on them')}`)
+  }
   if (parts.length === 0) return summary.total ? 'Nothing needs your attention right now.' : 'This project has no tickets yet.'
   return `${parts.join(' and ')}.`.replace(/^./, (c) => c.toUpperCase())
 })
 
-/** A figure or tab counts the whole project, so it opens that whole set: other filters go (the sort stays). */
+/** A figure counts the whole project, so it opens that whole set: other filters go (the sort stays). */
 function selectView(view: TicketView | null) {
   const { sortBy, sortDir } = list.query.value
   void list.update(view ? { ...DEFAULT_LIST_QUERY, view, sortBy, sortDir } : { view: null })
@@ -160,10 +169,12 @@ function changeStatus(ticket: Ticket, status: TicketStatus) {
 function refreshAll() {
   void dashboard.refresh()
   void tickets.refresh()
-  void sprints.refresh()
 }
 
 const creating = shallowRef(false)
+const preferences = usePreferencesStore()
+const filterBar = useTemplateRef<InstanceType<typeof TicketFilters>>('filterBar')
+useShortcuts({ n: () => (creating.value = true), '/': () => filterBar.value?.focusSearch() })
 const deleting = shallowRef<Ticket | null>(null)
 
 /**
@@ -195,7 +206,15 @@ const errorMessage = computed(() =>
       </div>
       <div class="flex gap-2">
         <BaseButton icon="refresh" :loading="dashboard.loading" @click="refreshAll">Refresh</BaseButton>
-        <BaseButton variant="primary" icon="plus" @click="creating = true">New ticket</BaseButton>
+        <BaseButton
+          variant="primary"
+          icon="plus"
+          :title="preferences.shortcutsEnabled ? 'New ticket (N)' : undefined"
+          :aria-keyshortcuts="preferences.shortcutsEnabled ? 'N' : undefined"
+          @click="creating = true"
+        >
+          New ticket
+        </BaseButton>
       </div>
     </header>
 
@@ -210,25 +229,18 @@ const errorMessage = computed(() =>
 
     <AttentionStrip :summary="dashboard.summary" :active-view="list.query.value.view" @select="selectView" />
 
-    <StatusBar
-      :by-status="dashboard.summary?.byStatus ?? null"
-      :total="dashboard.summary?.total ?? 0"
-      :active-status="activeStatus"
-      @select="list.update({ status: $event ? [$event] : [] })"
-    />
-
     <section aria-labelledby="ticket-list-heading" class="flex flex-col gap-4">
       <h2 id="ticket-list-heading" class="sr-only">Tickets</h2>
-      <ViewTabs :summary="dashboard.summary" :active="list.query.value.view" @select="selectView" />
-
       <TicketFilters
+        ref="filterBar"
+        :search-shortcut="preferences.shortcutsEnabled"
         list
         :query="list.query.value"
         :search-text="list.searchText.value"
         :filters-active="list.filtersActive.value"
-        :sprint-options="sprintOptions"
         :label-options="project ? labels.forProject(project.key) : []"
         :customer-options="project ? customers.forProject(project.key) : []"
+        :status-counts="statusCounts"
         @search="list.setSearch"
         @change="list.update"
         @clear="list.clearAll"
@@ -265,21 +277,24 @@ const errorMessage = computed(() =>
 
       <template v-else>
         <div ref="tableWrap" @focusout="onTableFocusout">
-          <TicketTable
-            :tickets="tickets.list"
-            :busy="tickets.loading"
-            :caption="`${project?.name} tickets`"
-            :active-sprint-id="sprints.active?.id ?? null"
-            @delete="deleting = $event"
-            @add-to-sprint="sprints.addToActive($event.id)"
-          >
+          <TicketTable :tickets="tickets.list" :busy="tickets.loading" :caption="`${project?.name} tickets`" @delete="deleting = $event">
             <template #status="{ ticket }">
-              <StatusSelect :status="ticket.status" :ticket-key="ticket.key" :disabled="tickets.isSaving(ticket.id)" @change="changeStatus(ticket, $event)" />
+              <StatusSelect
+                :status="ticket.status"
+                :ticket-key="ticket.key"
+                :disabled="tickets.isSaving(ticket.id)"
+                @change="changeStatus(ticket, $event)"
+              />
             </template>
           </TicketTable>
         </div>
         <div class="border-t border-line">
-          <PaginationBar :page="list.query.value.page" :page-size="list.query.value.pageSize" :total="tickets.total" @change="list.update({ page: $event })" />
+          <PaginationBar
+            :page="list.query.value.page"
+            :page-size="list.query.value.pageSize"
+            :total="tickets.total"
+            @change="list.update({ page: $event })"
+          />
         </div>
       </template>
     </section>

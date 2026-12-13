@@ -21,8 +21,8 @@ export interface ShowToastOptions {
   /** Milliseconds before it disappears; 0 keeps it until dismissed. */
   timeout?: number
   /**
-   * Runs when the toast goes away without its action being used: timed out, dismissed or pushed out
-   * by newer ones. A pending delete is sent from here, so its Undo window is exactly the toast's life.
+   * Runs when the toast goes away without its action being used: timed out or dismissed. A pending
+   * delete is sent from here, so its Undo window is exactly the toast's life; newer toasts never push it out.
    */
   onClose?: () => void
 }
@@ -66,8 +66,13 @@ export const useToastStore = defineStore('toasts', () => {
     toasts.value = [...toasts.value, { id, message, kind: options.kind ?? 'success', action: options.action }]
     if (options.onClose) closers.set(id, options.onClose)
 
-    // Oldest first out when too many stack up.
-    while (toasts.value.length > MAX_VISIBLE) dismiss(toasts.value[0].id)
+    // Oldest first out when too many stack up. One that still has something to send (a delete waiting for its Undo)
+    // stays for its full time.
+    while (toasts.value.length > MAX_VISIBLE) {
+      const oldest = toasts.value.find((t) => t.id !== id && !closers.has(t.id))
+      if (!oldest) break
+      dismiss(oldest.id)
+    }
 
     if (timeout > 0) {
       const countdown: Countdown = { deadline: 0, remaining: timeout, holds: 0 }

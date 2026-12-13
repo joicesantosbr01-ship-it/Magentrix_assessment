@@ -16,10 +16,6 @@ function displayValue(field: string, value: string | null): string {
   return value
 }
 
-function points(value: string | null): string {
-  return value === '1' ? '1 point' : `${value} points`
-}
-
 /** "changed priority from Medium to High", "assigned the ticket to Dana Lee", … (the author is shown separately). */
 export function describeChange(item: ChangeItem): Part[] {
   const from = displayValue(item.field, item.from)
@@ -33,16 +29,8 @@ export function describeChange(item: ChangeItem): Part[] {
       if (item.from === null) return [{ text: 'assigned the ticket to ' }, { text: to, strong: true }]
       if (item.to === null) return [{ text: 'unassigned ' }, { text: from, strong: true }]
       return [{ text: 'reassigned the ticket from ' }, { text: from, strong: true }, { text: ' to ' }, { text: to, strong: true }]
-    case 'sprint':
-      return [{ text: 'moved this from ' }, { text: from, strong: true }, { text: ' to ' }, { text: to, strong: true }]
-    case 'storyPoints':
-      if (item.from === null) return [{ text: 'estimated this at ' }, { text: points(item.to), strong: true }]
-      if (item.to === null) return [{ text: 'removed the estimate of ' }, { text: points(item.from), strong: true }]
-      return [{ text: 'changed the estimate from ' }, { text: points(item.from), strong: true }, { text: ' to ' }, { text: points(item.to), strong: true }]
     case 'attachment':
-      return item.to === null
-        ? [{ text: 'removed the file ' }, { text: from, strong: true }]
-        : [{ text: 'attached ' }, { text: to, strong: true }]
+      return item.to === null ? [{ text: 'removed the file ' }, { text: from, strong: true }] : [{ text: 'attached ' }, { text: to, strong: true }]
     case 'labels':
       if (item.from === null) return [{ text: 'added the labels ' }, { text: to, strong: true }]
       if (item.to === null) return [{ text: 'removed the labels ' }, { text: from, strong: true }]

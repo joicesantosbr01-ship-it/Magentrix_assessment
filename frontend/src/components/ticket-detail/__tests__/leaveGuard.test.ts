@@ -3,7 +3,7 @@ import { h } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { projectsApi, sprintsApi } from '@/api/projects'
+import { projectsApi } from '@/api/projects'
 import { ticketsApi } from '@/api/tickets'
 import { useTicketsStore } from '@/stores/tickets'
 import { makeTicket } from '@/test/factories'
@@ -16,19 +16,23 @@ import TicketDetailView from '@/views/TicketDetailView.vue'
  * route component (it sits next to the RouterView of ProjectLayout), so the real layout is used here.
  */
 
-const sup: Project = { id: 1, key: 'SUP', name: 'Support', activeTickets: 3, activeSprintName: null, createdAt: '2026-11-01T09:00:00Z' }
+const sup: Project = { id: 1, key: 'SUP', name: 'Support', activeTickets: 3, createdAt: '2026-11-01T09:00:00Z' }
 const mounted: VueWrapper[] = []
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(projectsApi, 'list').mockResolvedValue([sup])
   vi.spyOn(projectsApi, 'labels').mockResolvedValue([])
-  vi.spyOn(sprintsApi, 'list').mockResolvedValue([])
   vi.spyOn(ticketsApi, 'get').mockImplementation(async (id) => makeTicket({ id, title: `Ticket number ${id}` }))
   vi.spyOn(ticketsApi, 'activity').mockResolvedValue([])
   vi.spyOn(ticketsApi, 'attachments').mockResolvedValue([])
   // The customer's tickets, for the related links in the details panel.
-  vi.spyOn(ticketsApi, 'list').mockResolvedValue({ items: [5, 6, 7].map((id) => makeTicket({ id, title: `Ticket number ${id}` })), totalCount: 3, page: 1, pageSize: 6 })
+  vi.spyOn(ticketsApi, 'list').mockResolvedValue({
+    items: [5, 6, 7].map((id) => makeTicket({ id, title: `Ticket number ${id}` })),
+    totalCount: 3,
+    page: 1,
+    pageSize: 6,
+  })
 })
 
 afterEach(() => {
@@ -61,7 +65,9 @@ function makeRouter(): Router {
 async function mountAt(url: string) {
   const router = makeRouter()
   await router.push(url)
-  mounted.push(mount({ render: () => h('main', { id: 'main', tabindex: -1 }, [h(RouterView)]) }, { global: { plugins: [router] }, attachTo: document.body }))
+  mounted.push(
+    mount({ render: () => h('main', { id: 'main', tabindex: -1 }, [h(RouterView)]) }, { global: { plugins: [router] }, attachTo: document.body }),
+  )
   await flushPromises()
   return router
 }
@@ -220,7 +226,10 @@ describe('side panel with unsaved edits', () => {
       expect(discardDialogs()).toHaveLength(2)
 
       // The one on top asks about Back.
-      button(discardDialogs().find((d) => d.textContent?.includes('Leaving drops them'))!, 'Discard changes').click()
+      button(
+        discardDialogs().find((d) => d.textContent?.includes('Leaving drops them'))!,
+        'Discard changes',
+      ).click()
       await flushPromises()
 
       expect(discardDialogs()).toHaveLength(0)

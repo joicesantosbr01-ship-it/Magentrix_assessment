@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { computed, readonly, ref, shallowRef } from 'vue'
+import { computed, readonly, ref, shallowRef, watch } from 'vue'
+import { useTicketsStore } from './tickets'
 import type { ApiError } from '@/api/client'
 import { projectsApi } from '@/api/projects'
 import { toApiError } from '@/stores/tickets'
-import type { CreateProjectInput, Project, ProjectPage } from '@/types/project'
+import { ALL_PROJECTS_KEY, isAllProjects, type CreateProjectInput, type Project, type ProjectPage } from '@/types/project'
 
 const LAST_PROJECT_KEY = 'supportdesk.project'
 
@@ -31,12 +32,22 @@ export const useProjectsStore = defineStore('projects', () => {
 
   let pending: Promise<void> | undefined
 
-  const current = computed(() => list.value.find((p) => p.key === currentKey.value) ?? null)
+  /** The all-projects view as if it were a project, so pages and the switcher treat it like one. */
+  const everything = computed<Project>(() => ({
+    id: 0,
+    key: ALL_PROJECTS_KEY,
+    name: 'All projects',
+    activeTickets: list.value.reduce((sum, p) => sum + p.activeTickets, 0),
+    createdAt: '',
+  }))
 
   function find(key: string | null | undefined): Project | null {
+    if (isAllProjects(key)) return everything.value
     const wanted = key?.toUpperCase()
     return list.value.find((p) => p.key === wanted) ?? null
   }
+
+  const current = computed(() => find(currentKey.value))
 
   async function fetchList() {
     status.value = list.value.length ? status.value : 'loading'
@@ -58,7 +69,7 @@ export const useProjectsStore = defineStore('projects', () => {
     return pending
   }
 
-  /** Reloads quietly, e.g. after a sprint started so the switcher shows its name. */
+  /** Reloads quietly, so counts are current and projects added by others show. */
   function refresh(): Promise<void> {
     pending = fetchList()
     return pending
@@ -90,12 +101,26 @@ export const useProjectsStore = defineStore('projects', () => {
     }
   }
 
+  // "N open or in progress" in the switcher follows the changes made here.
+  const tickets = useTicketsStore()
+  let recount: ReturnType<typeof setTimeout> | undefined
+  watch(
+    () => tickets.revision,
+    () => {
+      clearTimeout(recount)
+      recount = setTimeout(() => {
+        if (status.value === 'ready') void refresh()
+      }, 500)
+    },
+  )
+
   return {
     list: readonly(list),
     status: readonly(status),
     error: readonly(error),
     currentKey: readonly(currentKey),
     current,
+    everything,
     lastPage,
     find,
     load,

@@ -35,8 +35,6 @@ export const FIELD_LABELS: Record<string, string> = {
   assignee: 'assignee',
   customerName: 'customer name',
   customerEmail: 'customer email',
-  sprint: 'sprint',
-  storyPoints: 'estimate',
   type: 'type',
   labels: 'labels',
   attachment: 'file',

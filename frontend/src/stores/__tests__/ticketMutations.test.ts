@@ -7,6 +7,7 @@ import { DEFAULT_LIST_QUERY } from '@/composables/useListQuery'
 import { useTicketsStore } from '@/stores/tickets'
 import { useToastStore } from '@/stores/toasts'
 import { makeTicket } from '@/test/factories'
+import type { Ticket, UpdateTicketInput } from '@/types/ticket'
 
 async function storeWithList(...ids: number[]) {
   vi.spyOn(ticketsApi, 'list').mockResolvedValue({
@@ -44,6 +45,7 @@ describe('tickets store: updateTicket', () => {
   it('restores the previous value and explains when the save fails', async () => {
     const store = await storeWithList(1)
     vi.spyOn(ticketsApi, 'update').mockRejectedValue(new ApiError(0, 'Network error'))
+    vi.spyOn(ticketsApi, 'get').mockResolvedValue(makeTicket({ id: 1, version: 3 }))
 
     const result = await store.updateTicket(1, { priority: 'High', assignee: 'Dana Lee' })
     expect(result.ok).toBe(false)
@@ -54,7 +56,7 @@ describe('tickets store: updateTicket', () => {
 
   it('on 409 rolls back and offers to reload the latest version', async () => {
     const store = await storeWithList(1)
-    vi.spyOn(ticketsApi, 'update').mockRejectedValue(new ApiError(409, 'This ticket was changed by someone else'))
+    vi.spyOn(ticketsApi, 'update').mockRejectedValue(new ApiError(409, 'This ticket was changed by someone else', undefined, {}, 'stale_version'))
     vi.spyOn(ticketsApi, 'get').mockResolvedValue(makeTicket({ id: 1, title: 'Edited elsewhere', version: 5 }))
 
     await store.updateTicket(1, { status: 'Resolved' })
@@ -83,6 +85,73 @@ describe('tickets store: updateTicket', () => {
     expect(second.ok).toBe(false)
     expect(update).toHaveBeenCalledOnce()
     expect(store.byId[1].status).toBe('InProgress')
+  })
+})
+
+describe('tickets store: a save with no clear answer', () => {
+  async function failedSave(failure: ApiError, stored: Ticket | ApiError, changes: UpdateTicketInput = { status: 'Resolved' }) {
+    const store = await storeWithList(1)
+    vi.spyOn(ticketsApi, 'update').mockRejectedValue(failure)
+    const get = vi.spyOn(ticketsApi, 'get')
+    if (stored instanceof ApiError) get.mockRejectedValue(stored)
+    else get.mockResolvedValue(stored)
+    const result = await store.updateTicket(1, changes, { successMessage: 'Marked Resolved' })
+    return { store, result, get, toast: useToastStore().toasts.at(-1)! }
+  }
+
+  const lost = new ApiError(0, 'Network error')
+
+  it.each([lost, new ApiError(500, 'Server error')])('counts it as saved when the server holds the change ($status)', async (failure) => {
+    const { store, result, toast } = await failedSave(failure, makeTicket({ id: 1, status: 'Resolved', version: 4 }))
+
+    expect(result).toMatchObject({ ok: true })
+    expect(store.byId[1]).toMatchObject({ status: 'Resolved', version: 4 })
+    expect(store.revision).toBe(1)
+    expect(store.isSaving(1)).toBe(false)
+    expect(toast).toMatchObject({ kind: 'success', message: 'Marked Resolved' })
+  })
+
+  it('compares text, labels and an empty assignee the way the server stores them', async () => {
+    const stored = makeTicket({ id: 1, version: 4, title: 'New title', labels: ['api', 'billing'], assignee: null })
+
+    const { result } = await failedSave(lost, stored, { title: '  New title ', labels: ['billing', 'api'], assignee: '' })
+
+    expect(result).toMatchObject({ ok: true })
+  })
+
+  it("shows the server's copy and says to check it when the ticket moved on without this change", async () => {
+    const { store, result, toast } = await failedSave(lost, makeTicket({ id: 1, status: 'Closed', version: 4 }))
+
+    expect(result.ok).toBe(false)
+    expect(store.byId[1]).toMatchObject({ status: 'Closed', version: 4 })
+    expect(store.revision).toBe(1)
+    expect(toast).toMatchObject({ kind: 'warning', message: expect.stringContaining('changed while saving') })
+  })
+
+  it('says it cannot confirm the save when the server is still out of reach, and offers to reload', async () => {
+    const { store, result, get, toast } = await failedSave(lost, lost)
+
+    expect(result.ok).toBe(false)
+    expect(store.byId[1].status).toBe('Open')
+    expect(store.isSaving(1)).toBe(false)
+    expect(toast).toMatchObject({ kind: 'warning', message: expect.stringContaining("Couldn't confirm"), action: { label: 'Reload' } })
+
+    get.mockResolvedValue(makeTicket({ id: 1, status: 'Resolved', version: 4 }))
+    useToastStore().runAction(toast.id)
+    await vi.waitFor(() => expect(store.byId[1].status).toBe('Resolved'))
+  })
+
+  it('forgets a ticket that turns out to be gone', async () => {
+    const { store, toast } = await failedSave(lost, new ApiError(404, 'Not found'))
+
+    expect(store.byId[1]).toBeUndefined()
+    expect(toast.message).toContain('no longer exists')
+  })
+
+  it('does not ask again when the server clearly refused', async () => {
+    const { get } = await failedSave(new ApiError(400, 'Bad request'), makeTicket({ id: 1 }))
+
+    expect(get).not.toHaveBeenCalled()
   })
 })
 
@@ -146,6 +215,7 @@ describe('tickets store: deleteTicket with undo', () => {
   it('brings the ticket back with an error toast when the delete fails', async () => {
     const store = await storeWithList(1, 2)
     vi.spyOn(ticketsApi, 'delete').mockRejectedValue(new ApiError(500, 'Server error'))
+    vi.spyOn(ticketsApi, 'get').mockResolvedValue(makeTicket({ id: 2 }))
 
     store.deleteTicket(1)
     await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS)
@@ -190,7 +260,15 @@ describe('tickets store: createTicket', () => {
     vi.spyOn(ticketsApi, 'create').mockRejectedValue(
       new ApiError(400, 'One or more validation errors occurred.', undefined, { customerEmail: 'Enter a valid email address.' }),
     )
-    const result = await store.createTicket({ title: 'abc', description: 'd', customerName: 'c', customerEmail: 'x', priority: 'Low', assignee: null, projectKey: 'SUP' })
+    const result = await store.createTicket({
+      title: 'abc',
+      description: 'd',
+      customerName: 'c',
+      customerEmail: 'x',
+      priority: 'Low',
+      assignee: null,
+      projectKey: 'SUP',
+    })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.fieldErrors).toEqual({ customerEmail: 'Enter a valid email address.' })
   })

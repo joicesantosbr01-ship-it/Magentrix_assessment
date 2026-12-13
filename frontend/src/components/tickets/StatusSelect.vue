@@ -8,7 +8,11 @@ import { STATUS_LABELS } from '@/utils/labels'
  * Status pill that is also a select, for changing status straight from the list. A keyboard user's
  * choice is saved on Enter or on leaving the pill, not on every arrow key (see useSelectCommit).
  */
-const { status, ticketKey, disabled = false } = defineProps<{
+const {
+  status,
+  ticketKey,
+  disabled = false,
+} = defineProps<{
   status: TicketStatus
   /** Display key for the accessible name, e.g. BILL-12. */
   ticketKey: string

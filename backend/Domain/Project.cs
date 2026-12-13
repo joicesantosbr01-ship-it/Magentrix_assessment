@@ -1,6 +1,6 @@
 namespace SupportDashboard.Api.Domain;
 
-/// <summary>A stream of support work (e.g. Billing) with its own tickets, sprints and board.</summary>
+/// <summary>A stream of support work (e.g. Billing) with its own tickets and board.</summary>
 public class Project
 {
     public int Id { get; set; }
@@ -11,5 +11,4 @@ public class Project
     public DateTime CreatedAt { get; set; }
 
     public List<Ticket> Tickets { get; set; } = [];
-    public List<Sprint> Sprints { get; set; } = [];
 }

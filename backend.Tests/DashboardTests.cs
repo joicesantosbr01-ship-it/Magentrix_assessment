@@ -146,27 +146,15 @@ public class SeedDataTests
     }
 
     [Fact]
-    public void Seed_data_has_three_projects_with_sprints_in_every_state()
+    public void Seed_data_has_three_projects_with_tickets()
     {
         using var db = NewDatabase();
         SeedData.EnsureSeeded(db, new FakeTimeProvider(ApiFactory.Start));
 
-        var projects = db.Projects.Include(p => p.Sprints).ThenInclude(s => s.Tickets).Include(p => p.Tickets).ToList();
+        var projects = db.Projects.Include(p => p.Tickets).ToList();
 
         Assert.Equal(["ACCT", "BILL", "TECH"], projects.Select(p => p.Key).Order());
         Assert.All(projects, p => Assert.NotEmpty(p.Tickets));
-        Assert.All(projects, p => Assert.Contains(p.Tickets, t => t.SprintId == null));
-        Assert.All(projects, p => Assert.True(p.Sprints.Count(s => s.State == SprintState.Active) <= 1));
-
-        var sprints = projects.SelectMany(p => p.Sprints).ToList();
-        Assert.All(Enum.GetValues<SprintState>(), state => Assert.Contains(sprints, s => s.State == state));
-        Assert.All(sprints, s => Assert.NotEmpty(s.Tickets));
-        Assert.All(sprints, s => Assert.All(s.Tickets, t => Assert.Equal(s.ProjectId, t.ProjectId)));
-        Assert.All(sprints.Where(s => s.State == SprintState.Completed),
-            s => Assert.All(s.Tickets, t => Assert.True(t.Status is TicketStatus.Resolved or TicketStatus.Closed)));
-
-        // One project has no running sprint, so the empty board and the Start flow can be seen on first run.
-        Assert.Contains(projects, p => p.Sprints.All(s => s.State == SprintState.Planned));
     }
 
     [Fact]

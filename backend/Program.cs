@@ -35,11 +35,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUser, MockCurrentUser>();
 builder.Services.AddScoped<ActivityRecorder>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
-builder.Services.AddScoped<ISprintService, SprintService>();
 builder.Services.AddScoped<ITicketService, TicketService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();
+builder.Services.AddScoped<ILabelService, LabelService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<ICustomerService, CustomerService>();
 
 builder.Services.AddCors(options =>
 {
@@ -55,6 +56,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseLocalOriginGuard();
 
 if (app.Environment.IsDevelopment())
 {

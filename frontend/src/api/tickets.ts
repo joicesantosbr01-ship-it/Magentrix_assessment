@@ -14,7 +14,6 @@ import type {
 export function toSearchParams(query: Partial<TicketListQuery>): URLSearchParams {
   const params = new URLSearchParams()
   if (query.project) params.set('project', query.project)
-  if (query.sprint) params.set('sprint', query.sprint)
   query.status?.forEach((s) => params.append('status', s))
   query.priority?.forEach((p) => params.append('priority', p))
   query.type?.forEach((t) => params.append('type', t))
@@ -37,8 +36,9 @@ export const ticketsApi = {
   },
   get: (id: number, options?: RequestOptions) => http.get<Ticket>(`/tickets/${id}`, options),
   create: (input: CreateTicketInput) => http.post<Ticket>('/tickets', input),
-  update: (id: number, changes: UpdateTicketInput, version: number) =>
-    http.patch<Ticket>(`/tickets/${id}`, { ...changes, version }),
+  /** `undo` marks the change as taking back the caller's own last status move; see UpdateTicketRequest.Undo. */
+  update: (id: number, changes: UpdateTicketInput, version: number, undo = false) =>
+    http.patch<Ticket>(`/tickets/${id}`, undo ? { ...changes, version, undo: true } : { ...changes, version }),
   delete: (id: number, options?: RequestOptions) => http.delete(`/tickets/${id}`, options),
   comments: (id: number, options?: RequestOptions) => http.get<TicketComment[]>(`/tickets/${id}/comments`, options),
   addComment: (id: number, text: string) => http.post<TicketComment>(`/tickets/${id}/comments`, { text }),

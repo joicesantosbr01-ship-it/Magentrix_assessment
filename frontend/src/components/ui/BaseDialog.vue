@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
+import { useId, useTemplateRef } from 'vue'
 import AppIcon from './AppIcon.vue'
-import { lockScroll } from '@/utils/scrollLock'
+import { focusableIn, trapTab, useModalFocus } from '@/composables/useModalFocus'
 
 /**
  * Modal dialog: focus moves inside on open (to `[data-autofocus]`, else the first form field, else the first control), Tab stays inside,
@@ -9,10 +9,17 @@ import { lockScroll } from '@/utils/scrollLock'
  */
 const open = defineModel<boolean>('open', { required: true })
 
-const { title, size = 'md', showClose = true } = defineProps<{
+const {
+  title,
+  size = 'md',
+  showClose = true,
+  canClose = () => true,
+} = defineProps<{
   title: string
   size?: 'sm' | 'md' | 'lg'
   showClose?: boolean
+  /** Asked on Escape, the close button and a click outside; false keeps the dialog open, e.g. to confirm first. */
+  canClose?: () => boolean
 }>()
 
 defineSlots<{
@@ -22,17 +29,9 @@ defineSlots<{
 
 const titleId = useId()
 const panel = useTemplateRef<HTMLElement>('panel')
-let returnFocusTo: HTMLElement | null = null
-let unlockScroll: (() => void) | null = null
-
-const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-
-function focusables(): HTMLElement[] {
-  return panel.value ? Array.from(panel.value.querySelectorAll<HTMLElement>(FOCUSABLE)) : []
-}
 
 function close() {
-  open.value = false
+  if (canClose()) open.value = false
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -41,19 +40,7 @@ function onKeydown(event: KeyboardEvent) {
     close()
     return
   }
-  if (event.key !== 'Tab') return
-
-  const items = focusables()
-  if (items.length === 0) return
-  const first = items[0]
-  const last = items[items.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
+  trapTab(event, panel.value)
 }
 
 /**
@@ -62,37 +49,18 @@ function onKeydown(event: KeyboardEvent) {
  */
 function onBackdropDown(event: MouseEvent) {
   const overlay = event.currentTarget as HTMLElement
-  if (event.target === overlay && event.clientX < overlay.clientWidth && event.clientY < overlay.clientHeight) close()
+  if (event.target !== overlay || event.clientX >= overlay.clientWidth || event.clientY >= overlay.clientHeight) return
+  // Or the press would move focus to the page behind, after close() may have opened a question over this dialog.
+  event.preventDefault()
+  close()
 }
 
-function restoreFocus() {
-  unlockScroll?.()
-  unlockScroll = null
-  returnFocusTo?.focus()
-  returnFocusTo = null
-}
-
-watch(
-  open,
-  async (isOpen, wasOpen) => {
-    if (isOpen) {
-      returnFocusTo = document.activeElement as HTMLElement | null
-      unlockScroll ??= lockScroll()
-      await nextTick()
-      const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
-      // Forms start on their first field rather than on the close button.
-      const firstField = panel.value?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)')
-      ;(preferred ?? firstField ?? focusables()[0] ?? panel.value)?.focus()
-    } else if (wasOpen) {
-      // A dialog that starts closed has nothing to give back (and must not unlock a panel behind it).
-      restoreFocus()
-    }
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(() => {
-  if (open.value) restoreFocus()
+useModalFocus(() => open.value, panel, {
+  initialFocus: (el) =>
+    el?.querySelector<HTMLElement>('[data-autofocus]') ??
+    // Forms start on their first field rather than on the close button.
+    el?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)') ??
+    focusableIn(el)[0],
 })
 
 const WIDTHS = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[720px]' } as const
@@ -112,7 +80,10 @@ const WIDTHS = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[720px]' }
         aria-modal="true"
         :aria-labelledby="titleId"
         tabindex="-1"
-        :class="['my-8 flex w-full animate-float-in flex-col gap-4 rounded-(--radius-float) bg-white p-6 shadow-(--shadow-float) focus:outline-none', WIDTHS[size]]"
+        :class="[
+          'my-8 flex w-full animate-float-in flex-col gap-4 rounded-(--radius-float) bg-white p-6 shadow-(--shadow-float) focus:outline-none',
+          WIDTHS[size],
+        ]"
       >
         <div class="flex items-start justify-between gap-4">
           <h2 :id="titleId" class="text-xl leading-tight font-bold text-ink">{{ title }}</h2>

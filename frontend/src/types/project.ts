@@ -1,4 +1,4 @@
-/** Types mirroring backend/Contracts for projects and sprints. */
+/** Types mirroring backend/Contracts for projects. */
 
 export interface Project {
   id: number
@@ -7,7 +7,6 @@ export interface Project {
   name: string
   /** Open + In progress tickets. */
   activeTickets: number
-  activeSprintName: string | null
   createdAt: string
 }
 
@@ -25,64 +24,21 @@ export interface CustomerSummary {
   activeCount: number
 }
 
-export type SprintState = 'Planned' | 'Active' | 'Completed'
+/**
+ * The key of the view that is no project but all of them: the Board and Tickets pages then show every ticket.
+ * The server keeps it from being used as a project key.
+ */
+export const ALL_PROJECTS_KEY = 'ALL'
 
-export interface Sprint {
-  id: number
-  projectKey: string
-  name: string
-  goal: string | null
-  /** ISO dates without a time (2026-12-05). */
-  startDate: string | null
-  endDate: string | null
-  state: SprintState
-  total: number
-  /** Resolved + Closed tickets. */
-  done: number
-  /** Story points of every ticket in the sprint, and of the done ones. Tickets without an estimate count as 0. */
-  totalPoints: number
-  donePoints: number
-  createdAt: string
-  completedAt: string | null
+export function isAllProjects(key: string | null | undefined): boolean {
+  return key?.toUpperCase() === ALL_PROJECTS_KEY
 }
 
-/** One day of a started sprint. Day 0 is the start; day N is the end of the Nth day. */
-export interface BurndownDay {
-  day: number
-  /** ISO date: the sprint's first day for day 0, otherwise the day that ended. */
-  date: string
-  /** null for days that have not begun. */
-  remainingPoints: number | null
-  remainingTickets: number | null
+/** The `project` the API is asked for: none for the all-projects view, so every ticket counts. */
+export function apiProjectKey(key: string | null | undefined): string | null {
+  return key && !isAllProjects(key) ? key : null
 }
 
-export interface SprintBurndown {
-  sprintId: number
-  name: string
-  startDate: string
-  endDate: string
-  totalTickets: number
-  totalPoints: number
-  unestimatedTickets: number
-  days: BurndownDay[]
-}
-
-export interface SprintInput {
-  name?: string
-  goal?: string
-  startDate?: string
-  endDate?: string
-  /** Updates only: remove the date (a planned sprint's; an active sprint needs both). */
-  clearStartDate?: boolean
-  clearEndDate?: boolean
-}
-
-export interface CompleteSprintResult {
-  sprint: Sprint
-  movedTickets: number
-  movedTo: string
-}
-
-/** The three pages every project has. */
-export type ProjectPage = 'board' | 'backlog' | 'tickets'
-export const PROJECT_PAGES: readonly ProjectPage[] = ['board', 'backlog', 'tickets']
+/** The two pages every project has. */
+export type ProjectPage = 'board' | 'tickets'
+export const PROJECT_PAGES: readonly ProjectPage[] = ['board', 'tickets']

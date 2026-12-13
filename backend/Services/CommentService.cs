@@ -10,6 +10,7 @@ namespace SupportDashboard.Api.Services;
 public interface ICommentService
 {
     Task<IReadOnlyList<CommentResponse>> ListAsync(int ticketId, CancellationToken ct);
+    Task<CommentResponse> GetAsync(int ticketId, int id, CancellationToken ct);
     Task<CommentResponse> AddAsync(int ticketId, AddCommentRequest request, CancellationToken ct);
     Task<IReadOnlyList<ActivityItem>> ActivityAsync(int ticketId, CancellationToken ct);
 }
@@ -26,6 +27,13 @@ public sealed class CommentService(SupportDbContext db, ICurrentUser currentUser
             .Select(c => new CommentResponse(c.Id, c.TicketId, c.Author, c.Text, c.CreatedAt))
             .ToListAsync(ct);
     }
+
+    public async Task<CommentResponse> GetAsync(int ticketId, int id, CancellationToken ct) =>
+        await db.Comments.AsNoTracking()
+            .Where(c => c.TicketId == ticketId && c.Id == id)
+            .Select(c => new CommentResponse(c.Id, c.TicketId, c.Author, c.Text, c.CreatedAt))
+            .SingleOrDefaultAsync(ct)
+        ?? throw new NotFoundException($"Comment {id} was not found on ticket {ticketId}.");
 
     public async Task<CommentResponse> AddAsync(int ticketId, AddCommentRequest request, CancellationToken ct)
     {

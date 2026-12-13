@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { projectsApi } from '@/api/projects'
+import { useProjectsStore } from '@/stores/projects'
+import { projectColour } from '@/utils/projectColour'
 import MoveToMenu from '@/components/tickets/MoveToMenu.vue'
 import TicketStub from '@/components/tickets/TicketStub.vue'
+
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('TicketStub', () => {
   it.each(['High', 'Medium', 'Low'] as const)('shows the key in two parts and marks %s priority for colour and for screen readers', (priority) => {
@@ -26,6 +32,67 @@ describe('TicketStub', () => {
   it('the hero size is the same ticket, larger', () => {
     const wrapper = mount(TicketStub, { props: { ticketKey: 'ACCT-3', priority: 'Low', size: 'hero' } })
     expect(wrapper.classes()).toEqual(expect.arrayContaining(['ticket', 'ticket-hero']))
+  })
+})
+
+describe('project corner on a ticket', () => {
+  const corner = (wrapper: ReturnType<typeof mount>) => wrapper.find('[data-project-corner]')
+
+  it.each(['card', 'hero'] as const)('is drawn on a %s, in the project colour, with the key as its text', (size) => {
+    const wrapper = mount(TicketStub, { props: { ticketKey: 'TECH-7', priority: 'High', size } })
+
+    expect(corner(wrapper).exists()).toBe(true)
+    expect(corner(wrapper).text()).toBe('TECH')
+    expect((corner(wrapper).element as HTMLElement).style.getPropertyValue('--corner')).toBe(projectColour('TECH'))
+    expect(wrapper.get('.ticket-paper').element.contains(corner(wrapper).element)).toBe(true)
+  })
+
+  it('has the colour of its own project: two projects, two corners', () => {
+    const bill = mount(TicketStub, { props: { ticketKey: 'BILL-1', priority: 'Low' } })
+    const tech = mount(TicketStub, { props: { ticketKey: 'TECH-1', priority: 'Low' } })
+
+    expect((corner(bill).element as HTMLElement).style.getPropertyValue('--corner')).not.toBe(
+      (corner(tech).element as HTMLElement).style.getPropertyValue('--corner'),
+    )
+  })
+
+  it('is left to the eye: a screen reader gets the key once, from the stub, not again from the corner', () => {
+    const wrapper = mount(TicketStub, { props: { ticketKey: 'BILL-12', priority: 'High' } })
+
+    expect(corner(wrapper).attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('.ticket-stub-project').text()).toBe('BILL')
+  })
+
+  it('is drawn on the chip of a list row too: the same colour, small, with no text of its own', () => {
+    const wrapper = mount(TicketStub, { props: { ticketKey: 'BILL-12', priority: 'High', size: 'row' } })
+
+    expect(corner(wrapper).exists()).toBe(true)
+    expect(corner(wrapper).classes()).toContain('project-corner-compact')
+    expect(corner(wrapper).text()).toBe('')
+    expect((corner(wrapper).element as HTMLElement).style.getPropertyValue('--corner')).toBe(projectColour('BILL'))
+    expect(wrapper.element.contains(corner(wrapper).element)).toBe(true)
+    expect(wrapper.get('.ticket-stub-project').text()).toBe('BILL')
+  })
+
+  it('is not drawn when the key names no project', () => {
+    const wrapper = mount(TicketStub, { props: { ticketKey: '12', priority: 'High' } })
+
+    expect(corner(wrapper).exists()).toBe(false)
+  })
+
+  it('names the project on hover once the projects are known', async () => {
+    vi.spyOn(projectsApi, 'list').mockResolvedValue([{ id: 1, key: 'BILL', name: 'Billing', activeTickets: 3, createdAt: '2026-11-01T09:00:00Z' }])
+    await useProjectsStore().load()
+    const wrapper = mount(TicketStub, { props: { ticketKey: 'BILL-12', priority: 'High' } })
+    await flushPromises()
+
+    expect(corner(wrapper).attributes('title')).toBe('Billing')
+  })
+
+  it('has no title before the projects are known, rather than a wrong one', () => {
+    const wrapper = mount(TicketStub, { props: { ticketKey: 'BILL-12', priority: 'High' } })
+
+    expect(corner(wrapper).attributes('title')).toBeUndefined()
   })
 })
 

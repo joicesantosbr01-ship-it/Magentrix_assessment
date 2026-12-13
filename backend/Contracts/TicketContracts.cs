@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 using SupportDashboard.Api.Domain;
 using SupportDashboard.Api.Services;
@@ -24,10 +25,6 @@ public sealed record TicketResponse(
     string ProjectKey,
     /// <summary>Project key + id, e.g. BILL-12. For display; the numeric id is what API paths use.</summary>
     string Key,
-    int? SprintId,
-    string? SprintName,
-    /// <summary>The estimate; null when the ticket has not been estimated.</summary>
-    int? StoryPoints,
     TicketType Type,
     /// <summary>Lower case, sorted alphabetically.</summary>
     IReadOnlyList<string> Labels,
@@ -44,22 +41,20 @@ public static class TicketRules
     public const int CustomerNameMax = 100;
     public const int EmailMax = 254;
     public const int AssigneeMax = 100;
-    public const int StoryPointsMax = 100;
     public const int LabelMax = 24;
     public const int LabelsMax = 5;
 
-    /// <summary>Requires a dot in the domain part: "jon@studiomoss" is rejected, unlike [EmailAddress].</summary>
-    public const string EmailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
+    /// <summary>
+    /// Requires a dot in the domain part ("jon@studiomoss" is rejected, unlike [EmailAddress]), and no character there
+    /// that a mail link would read as more than an address.
+    /// </summary>
+    public const string EmailPattern = @"^[^@\s]+@[^@\s<>?&#=/\\,;]+\.[^@\s<>?&#=/\\,;]+$";
 
     public const string TitleMessage = "Title is required (3–120 characters).";
     public const string DescriptionMessage = "Description is required (up to 5000 characters).";
     public const string CustomerNameMessage = "Customer name is required (up to 100 characters).";
     public const string EmailMessage = "Enter a valid email address.";
     public const string LabelsMessage = "A ticket can have up to 5 labels of up to 24 letters, digits or hyphens each (a-z, 0-9, -).";
-    public const string StoryPointsMessage = "Story points must be a whole number from 1 to 100.";
-    public const string StoryPointsUpdateMessage = "Story points must be a whole number from 1 to 100, or 0 to remove the estimate.";
-    public const string CreateSprintMessage = "Choose a sprint of this project, or leave it out for the backlog.";
-    public const string UpdateSprintMessage = "Choose a sprint of this project, or 0 for the backlog.";
 
     /// <summary>
     /// One label as it is stored: lower case, with a hyphen for each run of whitespace, so "Mobile App"
@@ -79,15 +74,12 @@ public static class TicketRules
         && label.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 }
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class CreateTicketRequest
 {
     /// <summary>The project the ticket belongs to. It cannot be changed afterwards.</summary>
     [Required(ErrorMessage = "A project is required.")]
     public string? ProjectKey { get; init; }
-
-    /// <summary>Optional planned or active sprint of that project; omitted means the backlog.</summary>
-    [Range(1, int.MaxValue, ErrorMessage = TicketRules.CreateSprintMessage)]
-    public int? SprintId { get; init; }
 
     // Lengths are checked after trimming, as the value is stored (see TrimmedTextAttribute).
     [TrimmedText(TicketRules.TitleMin, TicketRules.TitleMax, Required = true, ErrorMessage = TicketRules.TitleMessage)]
@@ -110,10 +102,6 @@ public sealed class CreateTicketRequest
     [StringLength(TicketRules.AssigneeMax)]
     public string? Assignee { get; init; }
 
-    /// <summary>Optional estimate, 1 to 100.</summary>
-    [Range(1, TicketRules.StoryPointsMax, ErrorMessage = TicketRules.StoryPointsMessage)]
-    public int? StoryPoints { get; init; }
-
     /// <summary>Question when omitted.</summary>
     [EnumDataType(typeof(TicketType))]
     public TicketType? Type { get; init; }
@@ -124,10 +112,10 @@ public sealed class CreateTicketRequest
 
 /// <summary>
 /// Partial update: a null property means "leave unchanged". To unassign, send an empty string for Assignee;
-/// to move the ticket to the backlog, send 0 for SprintId; to remove the estimate, send 0 for StoryPoints;
 /// to remove every label, send an empty Labels array.
 /// Version is the version the client last saw; a mismatch is rejected with 409.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class UpdateTicketRequest
 {
     [TrimmedText(TicketRules.TitleMin, TicketRules.TitleMax, ErrorMessage = TicketRules.TitleMessage)]
@@ -152,14 +140,6 @@ public sealed class UpdateTicketRequest
     [TrimmedText(1, TicketRules.EmailMax, Pattern = TicketRules.EmailPattern, ErrorMessage = TicketRules.EmailMessage)]
     public string? CustomerEmail { get; init; }
 
-    /// <summary>A planned or active sprint of the ticket's project, or 0 for the backlog.</summary>
-    [Range(0, int.MaxValue, ErrorMessage = TicketRules.UpdateSprintMessage)]
-    public int? SprintId { get; init; }
-
-    /// <summary>The estimate, 1 to 100, or 0 to remove it.</summary>
-    [Range(0, TicketRules.StoryPointsMax, ErrorMessage = TicketRules.StoryPointsUpdateMessage)]
-    public int? StoryPoints { get; init; }
-
     [EnumDataType(typeof(TicketType))]
     public TicketType? Type { get; init; }
 
@@ -168,4 +148,12 @@ public sealed class UpdateTicketRequest
 
     [Required(ErrorMessage = "Version is required.")]
     public int? Version { get; init; }
+
+    /// <summary>
+    /// True when this status change is the Undo of the caller's own move a moment ago (the board's Undo). The server
+    /// then takes that move back instead of recording a second change, if it still can: it was the latest event,
+    /// made by the same user within two minutes, and nothing else has happened since. Otherwise the request is an
+    /// ordinary change. Without this flag a status change is always recorded.
+    /// </summary>
+    public bool Undo { get; init; }
 }

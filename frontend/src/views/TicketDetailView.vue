@@ -5,8 +5,8 @@ import TicketDetail from '@/components/ticket-detail/TicketDetail.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useProjectLink } from '@/composables/useProjectLink'
 import { useProjectsStore } from '@/stores/projects'
-import { useSprintsStore } from '@/stores/sprints'
 import { useTicketsStore } from '@/stores/tickets'
+import { isAllProjects } from '@/types/project'
 import type { Ticket } from '@/types/ticket'
 
 /** A ticket on its own page: what a shared link, a new tab or "Open full page" in the side panel shows. */
@@ -15,7 +15,6 @@ const { id } = defineProps<{ id: number }>()
 const router = useRouter()
 const tickets = useTicketsStore()
 const projects = useProjectsStore()
-const sprints = useSprintsStore()
 void projects.load()
 
 const ticket = computed(() => tickets.byId[id] ?? null)
@@ -24,18 +23,18 @@ const backLinkClasses =
   'inline-flex h-[38px] items-center rounded-(--radius-control) border-[1.5px] border-brand-300 px-3.5 font-semibold text-brand-900 no-underline hover:bg-brand-100'
 
 // A ticket link can be opened from anywhere: its project becomes the current one, so the top bar,
-// the back link and the sprint choices all belong to this ticket.
+// and the back link belong to this ticket.
 watch(
   () => ticket.value?.projectKey,
   (projectKey) => {
-    if (!projectKey) return
+    // From the all-projects view the ticket stays in it, so Back returns there.
+    if (!projectKey || isAllProjects(projects.currentKey)) return
     projects.setCurrent(projectKey)
-    if (sprints.projectKey !== projectKey || sprints.status === 'idle') void sprints.load(projectKey)
   },
   { immediate: true },
 )
 
-const project = computed(() => projects.find(ticket.value?.projectKey))
+const project = computed(() => (isAllProjects(projects.currentKey) ? projects.everything : projects.find(ticket.value?.projectKey)))
 
 watchEffect(() => {
   if (ticket.value) document.title = `${ticket.value.key} ${ticket.value.title} · Support Desk`

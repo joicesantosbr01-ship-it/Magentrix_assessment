@@ -20,7 +20,10 @@ const bars = computed(() => [1, 2, 3].map((n) => n <= LEVEL[priority]))
 </script>
 
 <template>
-  <span :class="['inline-flex items-center gap-1.5 text-sm font-semibold', STYLES[priority].text]" :title="compact ? `${PRIORITY_LABELS[priority]} priority` : undefined">
+  <span
+    :class="['inline-flex items-center gap-1.5 text-sm font-semibold', STYLES[priority].text]"
+    :title="compact ? `${PRIORITY_LABELS[priority]} priority` : undefined"
+  >
     <span class="flex items-end gap-[2px]" aria-hidden="true">
       <span
         v-for="(on, i) in bars"

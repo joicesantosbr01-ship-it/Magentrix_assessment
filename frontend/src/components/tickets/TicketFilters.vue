@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, useId, useTemplateRef } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
@@ -21,21 +21,32 @@ import {
 import { PRIORITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '@/utils/labels'
 
 /**
- * Search, priority and (for the list) type, label, customer, sprint, sort and status. The board uses the same bar
+ * Search, priority, type, label and (for the list) customer, sort and status. The board uses the same bar
  * without the list-only controls: its columns are the statuses and its cards are always most urgent first.
  */
-const { query, searchText, filtersActive, sprintOptions, labelOptions = [], customerOptions = [], list = false } = defineProps<{
+const {
+  query,
+  searchText,
+  filtersActive,
+  labelOptions = [],
+  customerOptions = [],
+  statusCounts = null,
+  searchShortcut = false,
+  list = false,
+} = defineProps<{
   query: TicketListQuery
   /** What is typed in the search box (it reaches `query.search` after a pause). */
   searchText: string
   filtersActive: boolean
-  /** Sprints to offer in the sprint filter (list only). */
-  sprintOptions?: readonly SelectOption<string>[]
-  /** The project's labels, for the label filter (list only). */
+  /** The project's labels, for the label filter. */
   labelOptions?: readonly string[]
   /** The project's customers, for the customer filter (list only). */
   customerOptions?: readonly CustomerSummary[]
-  /** Show the type, label, customer and sprint filters, sort and status chips. */
+  /** Tickets per status chip; null hides the numbers. */
+  statusCounts?: Readonly<Record<TicketStatus | 'All', number>> | null
+  /** The page has "/" bound to the search box. */
+  searchShortcut?: boolean
+  /** Show the customer filter, sort and status chips. */
   list?: boolean
 }>()
 
@@ -48,12 +59,17 @@ const emit = defineEmits<{
 defineSlots<{ default?(): unknown }>()
 
 const searchId = useId()
+const searchInput = useTemplateRef<HTMLInputElement>('searchInput')
+defineExpose({ focusSearch: () => searchInput.value?.focus() })
 
 type StatusChoice = TicketStatus | 'All' | 'Several'
-const statusOptions: { value: StatusChoice; label: string }[] = [
-  { value: 'All', label: 'All statuses' },
-  ...TICKET_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
-]
+const statusOptions = computed(() =>
+  (['All', ...TICKET_STATUSES] as const).map((value) => ({
+    value: value as StatusChoice,
+    label: value === 'All' ? 'All statuses' : STATUS_LABELS[value],
+    count: statusCounts?.[value],
+  })),
+)
 const status = computed<StatusChoice>({
   // A shared URL can hold several statuses; then no single chip is pressed.
   get: () => (query.status.length === 0 ? 'All' : query.status.length === 1 ? query.status[0]! : 'Several'),
@@ -118,22 +134,6 @@ const customer = computed<string>({
   set: (value) => emit('change', { customer: value || null }),
 })
 
-const sprintChoices = computed<SelectOption<string>[]>(() => {
-  const options: SelectOption<string>[] = [
-    { value: '', label: 'Any sprint' },
-    { value: 'active', label: 'Active sprint' },
-    { value: 'none', label: 'Backlog' },
-    ...(sprintOptions ?? []),
-  ]
-  // Keep a sprint from a shared URL selectable even before the sprints have loaded.
-  if (query.sprint && !options.some((o) => o.value === query.sprint)) options.push({ value: query.sprint, label: `Sprint ${query.sprint}` })
-  return options
-})
-const sprint = computed<string>({
-  get: () => query.sprint ?? '',
-  set: (value) => emit('change', { sprint: value || null }),
-})
-
 type SortKey = `${TicketSort}:${SortDirection}`
 const SORT_OPTIONS: SelectOption<SortKey>[] = [
   { value: 'Urgency:Asc', label: 'Most urgent first' },
@@ -167,6 +167,8 @@ const sortOptions = computed(() =>
         <AppIcon name="search" :size="16" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint" />
         <input
           :id="searchId"
+          ref="searchInput"
+          :aria-keyshortcuts="searchShortcut ? '/' : undefined"
           :value="searchText"
           type="search"
           :maxlength="MAX_SEARCH_LENGTH"
@@ -179,17 +181,14 @@ const sortOptions = computed(() =>
       <div class="w-40">
         <BaseSelect v-model="priority" label="Priority" hide-label :options="priorityOptions" />
       </div>
-      <div v-if="list" class="w-36">
+      <div class="w-36">
         <BaseSelect v-model="type" label="Type" hide-label :options="typeOptions" />
       </div>
-      <div v-if="list" class="w-40">
+      <div class="w-40">
         <BaseSelect v-model="label" label="Label" hide-label :options="labelChoices" />
       </div>
       <div v-if="list" class="w-48">
         <BaseSelect v-model="customer" label="Customer" hide-label :options="customerChoices" />
-      </div>
-      <div v-if="list" class="w-40">
-        <BaseSelect v-model="sprint" label="Sprint" hide-label :options="sprintChoices" />
       </div>
       <div v-if="list" class="w-48">
         <BaseSelect v-model="sortKey" label="Sort by" hide-label :options="sortOptions" />

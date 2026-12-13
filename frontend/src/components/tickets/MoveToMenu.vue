@@ -7,7 +7,11 @@ import { useSelectCommit } from '@/components/ui/selectCommit'
  * readers, and is never clipped by a scrolling column. It always shows "Move to…" and reports the choice.
  * With the keyboard, arrows only pick a list and Enter moves the ticket; leaving the control cancels.
  */
-const { options, label, disabled = false } = defineProps<{
+const {
+  options,
+  label,
+  disabled = false,
+} = defineProps<{
   options: readonly { value: T; label: string }[]
   /** Accessible name, e.g. "Move BILL-12 to". */
   label: string
@@ -59,7 +63,13 @@ function onLeave() {
       <option value="">Move to…</option>
       <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
     </select>
-    <svg class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-muted" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+    <svg
+      class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-muted"
+      width="10"
+      height="10"
+      viewBox="0 0 10 10"
+      aria-hidden="true"
+    >
       <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
     </svg>
   </span>

@@ -61,23 +61,18 @@ public class ProjectTests : ApiTestBase
     }
 
     [Fact]
-    public async Task List_is_ordered_by_name_with_active_ticket_count_and_active_sprint()
+    public async Task List_is_ordered_by_name_with_active_ticket_count()
     {
         await CreateProjectAsync("Accounts", "ACCT");
-        var open = await Client.CreateAsync();
+        await Client.CreateAsync();
         var resolved = await Client.CreateAsync();
         await Client.PatchTicketAsync(resolved.Id, new { status = "Resolved", version = 1 });
-        var sprint = await Client.CreateSprintAsync();
-        await Client.PatchTicketAsync(open.Id, new { sprintId = sprint.Id, version = 1 });
-        await Client.PostAsJsonAsync($"/api/sprints/{sprint.Id}/start", new { }, ApiFactory.Json);
 
         var projects = (await Client.GetFromJsonAsync<List<ProjectResponse>>("/api/projects", ApiFactory.Json))!;
 
         Assert.Equal(["Accounts", "Support"], projects.Select(p => p.Name));
         Assert.Equal(0, projects[0].ActiveTickets);
-        Assert.Null(projects[0].ActiveSprintName);
         Assert.Equal(1, projects[1].ActiveTickets);
-        Assert.Equal("Sprint 1", projects[1].ActiveSprintName);
     }
 
     [Fact]
@@ -89,7 +84,6 @@ public class ProjectTests : ApiTestBase
 
         Assert.Equal("BILL", ticket.ProjectKey);
         Assert.Equal($"BILL-{ticket.Id}", ticket.Key);
-        Assert.Null(ticket.SprintId);
     }
 
     [Theory]
@@ -131,7 +125,7 @@ public class ProjectTests : ApiTestBase
     }
 
     [Fact]
-    public async Task Summary_counts_only_the_projects_tickets_and_needs_a_known_project()
+    public async Task Summary_counts_only_the_projects_tickets_or_all_tickets_without_a_project()
     {
         await CreateProjectAsync("Billing", "BILL");
         await Client.CreateAsync();
@@ -140,7 +134,7 @@ public class ProjectTests : ApiTestBase
 
         var support = await Client.GetFromJsonAsync<DashboardSummary>("/api/dashboard/summary?project=SUP", ApiFactory.Json);
         var billing = await Client.GetFromJsonAsync<DashboardSummary>("/api/dashboard/summary?project=BILL", ApiFactory.Json);
-        var none = await Client.GetAsync("/api/dashboard/summary");
+        var all = await Client.GetFromJsonAsync<DashboardSummary>("/api/dashboard/summary", ApiFactory.Json);
         var unknown = await Client.GetAsync("/api/dashboard/summary?project=NOPE");
 
         Assert.Equal(2, support!.Total);
@@ -148,7 +142,63 @@ public class ProjectTests : ApiTestBase
         Assert.Equal(0, support.HighOpen);
         Assert.Equal(1, billing!.Total);
         Assert.Equal(1, billing.HighOpen);
-        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        Assert.Equal(3, all!.Total);
+        Assert.Equal(1, all.HighOpen);
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
     }
+
+    [Theory]
+    [InlineData("ALL")]
+    [InlineData("all")]
+    [InlineData("All")]
+    public async Task Key_all_is_reserved_in_any_letter_case(string key)
+    {
+        var response = await CreateProjectAsync("Everything", key);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await ReadAsync<ValidationProblemDetails>(response);
+        Assert.Equal(["ALL is reserved for the all-projects view."], problem!.Errors["key"]);
+    }
+
+    [Fact]
+    public async Task Keys_that_only_contain_all_are_allowed()
+    {
+        var response = await CreateProjectAsync("Allies", "ALLY");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Labels_endpoint_lists_labels_of_every_project_once_alphabetically()
+    {
+        await CreateProjectAsync("Billing", "BILL");
+        await CreateLabelledTicketAsync(ProjectKey, "payments", "mobile");
+        await CreateLabelledTicketAsync("BILL", "payments", "export");
+
+        var all = await Client.GetFromJsonAsync<List<string>>("/api/labels", ApiFactory.Json);
+        var billing = await Client.GetFromJsonAsync<List<string>>("/api/projects/BILL/labels", ApiFactory.Json);
+
+        Assert.Equal(["export", "mobile", "payments"], all);
+        Assert.Equal(["export", "payments"], billing);
+    }
+
+    [Fact]
+    public async Task Labels_endpoint_is_empty_without_labelled_tickets()
+    {
+        await Client.CreateAsync();
+
+        Assert.Empty((await Client.GetFromJsonAsync<List<string>>("/api/labels", ApiFactory.Json))!);
+    }
+
+    private async Task CreateLabelledTicketAsync(string projectKey, params string[] labels) =>
+        (await Client.PostAsJsonAsync("/api/tickets", new
+        {
+            title = "Labelled ticket",
+            description = "Has labels.",
+            customerName = "Aisha Bello",
+            customerEmail = "aisha@kindred.app",
+            priority = "Medium",
+            projectKey,
+            labels,
+        }, ApiFactory.Json)).EnsureSuccessStatusCode();
 }

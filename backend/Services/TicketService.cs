@@ -20,9 +20,7 @@ public sealed class TicketService(
     SupportDbContext db, IProjectService projects, ActivityRecorder activity, ICurrentUser currentUser, TimeProvider time)
     : ITicketService
 {
-    private const string SprintRuleTitle = "Not possible for this sprint";
-
-    /// <summary>How soon after a status move putting the ticket back counts as taking the move back (the board's Undo).</summary>
+    /// <summary>How soon after a status move an Undo request can still take that move back.</summary>
     public static readonly TimeSpan UndoWindow = TimeSpan.FromMinutes(2);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -36,13 +34,6 @@ public sealed class TicketService(
         {
             var project = await projects.RequireAsync(query.Project, "project", ct);
             scoped = scoped.Where(t => t.ProjectId == project.Id);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Sprint))
-        {
-            scoped = TicketQueries.InSprint(scoped, query.Sprint)
-                ?? throw new RequestValidationException(
-                    "sprint", $"'{query.Sprint}' is not a sprint id, 'active' or 'none'.");
         }
 
         var filtered = TicketQueries.Filter(scoped, query, now);
@@ -71,18 +62,15 @@ public sealed class TicketService(
         var now = Now;
         var priority = request.Priority!.Value;
         var project = await projects.RequireAsync(request.ProjectKey, "projectKey", ct);
-        var sprint = request.SprintId is > 0 ? await SprintForAsync(project.Id, request.SprintId.Value, ct) : null;
         var ticket = new Ticket
         {
             ProjectId = project.Id,
-            SprintId = sprint?.Id,
             Title = Normalize.Title(request.Title),
             Description = Normalize.Description(request.Description),
             CustomerName = Normalize.CustomerName(request.CustomerName),
             CustomerEmail = Normalize.Email(request.CustomerEmail),
             Priority = priority,
             Assignee = Normalize.Assignee(request.Assignee),
-            StoryPoints = request.StoryPoints,
             Type = request.Type ?? TicketType.Question,
             Labels = Normalize.Labels(request.Labels),
             Status = TicketStatus.Open,
@@ -105,15 +93,31 @@ public sealed class TicketService(
 
         if (request.Version != ticket.Version)
         {
-            throw new ConflictException(
+            throw ConflictException.StaleVersion(
                 $"Ticket {id} is at version {ticket.Version}, but the update was based on version {request.Version}. Reload it and try again.");
         }
 
         var now = Now;
         var eventsBefore = ticket.Events.Count;
-        var statusBefore = ticket.Status;
-        var tookBackAMove = false;
 
+        ApplyContent(ticket, request, now);
+        ApplyClassification(ticket, request, now);
+        var tookBackAMove = await ApplyStatusAsync(ticket, request, now, ct);
+
+        if (ticket.Events.Count > eventsBefore || tookBackAMove)
+        {
+            ticket.UpdatedAt = now;
+            ticket.Version++;
+            // Throws DbUpdateConcurrencyException if someone saved between our read and this write; mapped to 409.
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await GetAsync(id, ct);
+    }
+
+    /// <summary>The text a person wrote about the ticket and who it is for. Each change is recorded in the history.</summary>
+    private void ApplyContent(Ticket ticket, UpdateTicketRequest request, DateTime now)
+    {
         if (request.Title is not null)
         {
             var title = Normalize.Title(request.Title);
@@ -148,38 +152,22 @@ public sealed class TicketService(
             activity.RecordChange(ticket, TicketFields.Assignee, ticket.Assignee, assignee, now);
             ticket.Assignee = assignee;
         }
+    }
 
+    /// <summary>Priority, type and labels.</summary>
+    private void ApplyClassification(Ticket ticket, UpdateTicketRequest request, DateTime now)
+    {
         if (request.Priority is { } priority && priority != ticket.Priority)
         {
             activity.RecordChange(ticket, TicketFields.Priority, ticket.Priority.ToString(), priority.ToString(), now);
             ticket.Priority = priority;
-            ticket.ResponseDueAt = ResponseTargets.DueAt(ticket.CreatedAt, priority);
-        }
 
-        if (request.Status is { } status && status != ticket.Status)
-        {
-            if (await MoveTakenBackAsync(ticket, status, now, ct) is { } move)
+            // The deadline follows the priority only while the outcome is open. After a reply, or once the deadline
+            // has passed, moving it would rewrite whether the target was met.
+            if (ticket.FirstResponseAt is null && now <= ticket.ResponseDueAt)
             {
-                // Putting a ticket straight back (Undo after a drag) cancels the move: it leaves no history, and a first
-                // response that only this move recorded is withdrawn, so a misdrag never counts as answering the customer.
-                db.TicketEvents.Remove(move);
-                if (ticket.FirstResponseAt == move.CreatedAt)
-                {
-                    ticket.FirstResponseAt = null;
-                }
-                tookBackAMove = true;
+                ticket.ResponseDueAt = ResponseTargets.DueAt(ticket.CreatedAt, priority);
             }
-            else
-            {
-                activity.RecordChange(ticket, TicketFields.Status, ticket.Status.ToString(), status.ToString(), now);
-
-                // Moving a ticket out of Open is a response to the customer.
-                if (ticket.Status == TicketStatus.Open && ticket.FirstResponseAt is null)
-                {
-                    ticket.FirstResponseAt = now;
-                }
-            }
-            ticket.Status = status;
         }
 
         if (request.Type is { } type && type != ticket.Type)
@@ -197,25 +185,48 @@ public sealed class TicketService(
                 ticket.Labels = labels;
             }
         }
+    }
 
-        if (request.StoryPoints is { } requestedPoints)
+    /// <summary>
+    /// Applies a status change. Returns true when the request took the previous move back (see
+    /// <see cref="MoveTakenBackAsync"/>), which is saved even though it adds no history.
+    /// </summary>
+    private async Task<bool> ApplyStatusAsync(Ticket ticket, UpdateTicketRequest request, DateTime now, CancellationToken ct)
+    {
+        if (request.Status is not { } status || status == ticket.Status)
         {
-            int? points = requestedPoints == 0 ? null : requestedPoints;
-            activity.RecordChange(ticket, TicketFields.StoryPoints, ticket.StoryPoints?.ToString(), points?.ToString(), now);
-            ticket.StoryPoints = points;
+            return false;
         }
 
-        await ApplySprintAsync(ticket, request.SprintId, statusChanged: ticket.Status != statusBefore, now, ct);
+        var tookBackAMove = false;
 
-        if (ticket.Events.Count > eventsBefore || tookBackAMove)
+        // Only a request that says it is an Undo can take a move back. A person who moves a ticket forward and then
+        // back by hand has made two changes, and both stay in the history.
+        if (request.Undo && await MoveTakenBackAsync(ticket, status, now, ct) is { } move)
         {
-            ticket.UpdatedAt = now;
-            ticket.Version++;
-            // Throws DbUpdateConcurrencyException if someone saved between our read and this write; mapped to 409.
-            await db.SaveChangesAsync(ct);
+            // Undo after a drag cancels the move: it leaves no history, and a first response that only this move
+            // recorded is withdrawn, so a misdrag never counts as answering the customer.
+            db.TicketEvents.Remove(move);
+            if (ticket.FirstResponseAt == move.CreatedAt)
+            {
+                ticket.FirstResponseAt = null;
+            }
+
+            tookBackAMove = true;
+        }
+        else
+        {
+            activity.RecordChange(ticket, TicketFields.Status, ticket.Status.ToString(), status.ToString(), now);
+
+            // Moving a ticket out of Open is a response to the customer.
+            if (ticket.Status == TicketStatus.Open && ticket.FirstResponseAt is null)
+            {
+                ticket.FirstResponseAt = now;
+            }
         }
 
-        return await GetAsync(id, ct);
+        ticket.Status = status;
+        return tookBackAMove;
     }
 
     public async Task DeleteAsync(int id, CancellationToken ct)
@@ -228,45 +239,7 @@ public sealed class TicketService(
     }
 
     /// <summary>
-    /// Moves the ticket to the requested sprint (0 = backlog). A completed sprint keeps its done tickets: they cannot be
-    /// moved out. A ticket reopened there is unfinished work again, and unfinished work never stays in a completed
-    /// sprint (completing one moves it out too), so it goes to the backlog unless the request names another sprint.
-    /// </summary>
-    private async Task ApplySprintAsync(Ticket ticket, int? requested, bool statusChanged, DateTime now, CancellationToken ct)
-    {
-        if (requested is null && !statusChanged)
-        {
-            return;
-        }
-
-        var current = ticket.SprintId is { } currentId
-            ? await db.Sprints.AsNoTracking().Where(s => s.Id == currentId).Select(s => new { s.Name, s.State }).SingleAsync(ct)
-            : null;
-        var inCompletedSprint = current?.State == SprintState.Completed;
-
-        int? targetId = requested is { } r ? (r == 0 ? null : r) : ticket.SprintId;
-        if (inCompletedSprint && ResponseTargets.IsActive(ticket.Status) && targetId == ticket.SprintId)
-        {
-            targetId = null;
-        }
-
-        if (targetId == ticket.SprintId)
-        {
-            return;
-        }
-
-        if (inCompletedSprint && !ResponseTargets.IsActive(ticket.Status))
-        {
-            throw new ConflictException($"{current!.Name} is completed, so its done tickets stay in it.", SprintRuleTitle);
-        }
-
-        var target = targetId is { } id ? await SprintForAsync(ticket.ProjectId, id, ct) : null;
-        activity.RecordSprintChange(ticket, current?.Name ?? SprintService.Backlog, target?.Name ?? SprintService.Backlog, now);
-        ticket.SprintId = target?.Id;
-    }
-
-    /// <summary>
-    /// The status move that putting the ticket back to <paramref name="status"/> takes back: the ticket's latest change,
+    /// The status move that an Undo back to <paramref name="status"/> takes back: the ticket's latest change,
     /// when it moved the ticket from that status to its current one, was made by the same person within
     /// <see cref="UndoWindow"/>, and nothing else (not even a comment) has happened since. Null otherwise.
     /// </summary>
@@ -290,24 +263,6 @@ public sealed class TicketService(
 
         var commentedSince = await db.Comments.AnyAsync(c => c.TicketId == ticket.Id && c.CreatedAt >= last!.CreatedAt, ct);
         return commentedSince ? null : last;
-    }
-
-    /// <summary>A ticket can only go into a planned or active sprint of its own project.</summary>
-    private async Task<Sprint> SprintForAsync(int projectId, int sprintId, CancellationToken ct)
-    {
-        var sprint = await db.Sprints.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sprintId, ct);
-        if (sprint is null || sprint.ProjectId != projectId)
-        {
-            throw new RequestValidationException("sprintId", "That sprint does not belong to this ticket's project.");
-        }
-
-        if (sprint.State == SprintState.Completed)
-        {
-            throw new ConflictException(
-                $"{sprint.Name} is completed, so tickets can no longer be added to it.", SprintRuleTitle);
-        }
-
-        return sprint;
     }
 
     private static string? JoinLabels(List<string> labels) => labels.Count == 0 ? null : string.Join(", ", labels);

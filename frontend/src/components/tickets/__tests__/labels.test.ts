@@ -118,7 +118,9 @@ describe('type and labels on a ticket', () => {
 
   it('describes label and type changes in the activity', () => {
     const change = (field: string, from: string | null, to: string | null) =>
-      describeChange({ kind: 'change', id: 1, author: 'Alex', createdAt: '', field, from, to }).map((p) => p.text).join('')
+      describeChange({ kind: 'change', id: 1, author: 'Alex', createdAt: '', field, from, to })
+        .map((p) => p.text)
+        .join('')
 
     expect(change('labels', null, 'export, payments')).toBe('added the labels export, payments')
     expect(change('labels', 'export', null)).toBe('removed the labels export')

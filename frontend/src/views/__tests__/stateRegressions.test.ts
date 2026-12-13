@@ -4,12 +4,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { dashboardApi } from '@/api/dashboard'
-import { projectsApi, sprintsApi } from '@/api/projects'
+import { projectsApi } from '@/api/projects'
 import { ticketsApi } from '@/api/tickets'
 import TicketBoard from '@/components/board/TicketBoard.vue'
 import { useBoardStore } from '@/stores/board'
 import { useProjectsStore } from '@/stores/projects'
-import { useSprintsStore } from '@/stores/sprints'
 import { makeTicket } from '@/test/factories'
 import type { Project } from '@/types/project'
 import type { DashboardSummary } from '@/types/ticket'
@@ -30,13 +29,12 @@ const summary: DashboardSummary = {
 // Unmounted after each test: useNow shares one clock between mounted pages.
 const mounted: { unmount: () => void }[] = []
 
-const sup: Project = { id: 1, key: 'SUP', name: 'Support', activeTickets: 3, activeSprintName: null, createdAt: '2026-11-01T09:00:00Z' }
+const sup: Project = { id: 1, key: 'SUP', name: 'Support', activeTickets: 3, createdAt: '2026-11-01T09:00:00Z' }
 
 beforeEach(() => {
   setActivePinia(createPinia())
   document.body.innerHTML = ''
   vi.spyOn(projectsApi, 'list').mockResolvedValue([sup])
-  vi.spyOn(sprintsApi, 'list').mockResolvedValue([])
   vi.spyOn(dashboardApi, 'summary').mockResolvedValue(summary)
   vi.spyOn(dashboardApi, 'team').mockResolvedValue(['Dana Lee'])
 })
@@ -50,7 +48,6 @@ async function mountTickets(path: string) {
   const projects = useProjectsStore()
   await projects.load()
   projects.setCurrent('SUP')
-  await useSprintsStore().load('SUP')
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -99,7 +96,7 @@ describe('Tickets page stays consistent', () => {
 describe('Board with failing columns', () => {
   it('shows the column errors, not "No tickets match these filters", when every column failed', async () => {
     vi.spyOn(ticketsApi, 'list').mockRejectedValue(new ApiError(503, 'Service unavailable'))
-    await useBoardStore().load('SUP', 7, { search: 'refund', priority: [], assignee: null })
+    await useBoardStore().load('SUP', { search: 'refund', priority: [], type: [], label: null, assignee: null })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
     const wrapper = mount(TicketBoard, { props: { filtersActive: true }, global: { plugins: [router] } })
     await flushPromises()
@@ -149,7 +146,7 @@ describe('project list freshness', () => {
 
   it('looks again before saying a project created elsewhere does not exist', async () => {
     const { wrapper, router } = await mountAt('/projects')
-    const created: Project = { id: 2, key: 'NEW', name: 'New team', activeTickets: 0, activeSprintName: null, createdAt: '2026-12-06T09:00:00Z' }
+    const created: Project = { id: 2, key: 'NEW', name: 'New team', activeTickets: 0, createdAt: '2026-12-06T09:00:00Z' }
     vi.mocked(projectsApi.list).mockResolvedValue([sup, created])
 
     await router.push('/projects/NEW/board')
@@ -187,7 +184,10 @@ describe('second review round: Tickets page', () => {
     expect(document.activeElement).toBe(select.element)
 
     // Leaving the table lets the reload run; the rows move while nobody is working in them.
-    wrapper.findAll('button').find((b) => b.text().includes('New ticket'))!.element.focus()
+    wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('New ticket'))!
+      .element.focus()
     await flushPromises()
     expect(list).toHaveBeenCalledOnce()
     expect(wrapper.findAll('select[aria-label^="Status of"]').map((s) => s.attributes('aria-label'))).toEqual([
@@ -238,7 +238,10 @@ describe('second review round: Tickets page', () => {
     // The Undo window ends (the message is dismissed): one request refills the page.
     const { useToastStore } = await import('@/stores/toasts')
     const toasts = useToastStore()
-    wrapper.findAll('button').find((b) => b.text().includes('New ticket'))!.element.focus() // out of the table, so the reload isn't held back
+    wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('New ticket'))!
+      .element.focus() // out of the table, so the reload isn't held back
     toasts.dismiss(toasts.toasts.find((t) => t.message === 'SUP-6 deleted')!.id)
     await flushPromises()
     await wait(400)
@@ -317,6 +320,7 @@ describe('second review round: side panel delete', () => {
       history: createMemoryHistory(),
       routes: [
         { path: '/projects/:key/board', name: 'board', component: Page },
+        { path: '/projects/:key/tickets', name: 'tickets', component: { render: () => null } },
         { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
       ],
     })
@@ -353,6 +357,7 @@ describe('second review round: ticket page delete', () => {
       routes: [
         { path: '/projects', name: 'projects', component: { render: () => null } },
         { path: '/projects/:key/board', name: 'board', component: { render: () => h('p', 'board') } },
+        { path: '/projects/:key/tickets', name: 'tickets', component: { render: () => null } },
         { path: '/tickets/:id', name: 'ticket-detail', component: TicketDetailView, props: (route) => ({ id: Number(route.params.id) }) },
       ],
     })
@@ -364,9 +369,14 @@ describe('second review round: ticket page delete', () => {
     mounted.push(wrapper)
     await flushPromises()
 
-    wrapper.findAll('button').find((b) => b.text() === 'Delete')!.element.click()
+    wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Delete')!
+      .element.click()
     await flushPromises()
-    Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Delete ticket'))!.click()
+    Array.from(document.querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Delete ticket'))!
+      .click()
     await flushPromises()
 
     expect(r.currentRoute.value.name).toBe('board')
@@ -375,35 +385,17 @@ describe('second review round: ticket page delete', () => {
 })
 
 describe('customer filter on the board', () => {
-  it('is ignored, like the other list-only filters: a shared Tickets link does not narrow the board', async () => {
+  it('does not filter the board (it only highlights), while type and label also narrow it', async () => {
     const { default: BoardView } = await import('@/views/BoardView.vue')
-    const active = {
-      id: 7,
-      projectKey: 'SUP',
-      name: 'Sprint 7',
-      goal: null,
-      startDate: '2026-12-01',
-      endDate: '2026-12-15',
-      state: 'Active' as const,
-      total: 1,
-      done: 0,
-      totalPoints: 0,
-      donePoints: 0,
-      createdAt: '2026-11-30T09:00:00Z',
-      completedAt: null,
-    }
-    vi.spyOn(sprintsApi, 'list').mockResolvedValue([active])
-    vi.spyOn(sprintsApi, 'burndown').mockRejectedValue(new ApiError(503, 'Service unavailable'))
     const list = vi.spyOn(ticketsApi, 'list').mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 50 })
     const projects = useProjectsStore()
     await projects.load()
     projects.setCurrent('SUP')
-    await useSprintsStore().load('SUP')
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
         { path: '/projects/:key/board', name: 'board', component: BoardView },
-        { path: '/projects/:key/backlog', name: 'backlog', component: { render: () => null } },
+        { path: '/projects/:key/tickets', name: 'tickets', component: { render: () => null } },
         { path: '/tickets/:id', name: 'ticket-detail', component: { render: () => null } },
       ],
     })
@@ -416,7 +408,7 @@ describe('customer filter on the board', () => {
     expect(list).toHaveBeenCalled()
     for (const [query] of list.mock.calls) {
       expect(query).not.toHaveProperty('customer')
-      expect(query).not.toHaveProperty('label')
+      expect(query.label).toBe('payments')
       expect(query.priority).toEqual(['High'])
     }
     expect(wrapper.findAll('option').some((o) => o.text() === 'Any customer')).toBe(false)

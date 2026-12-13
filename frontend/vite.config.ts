@@ -25,5 +25,12 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],
     restoreMocks: true,
+    poolOptions: {
+      forks: {
+        // Node 25 turns its own Web Storage on, and its localStorage getter gets in the way of jsdom's. Turn it off
+        // where this Node knows the flag (older versions do not, and reject it).
+        execArgv: process.allowedNodeEnvironmentFlags.has('--no-webstorage') ? ['--no-webstorage'] : [],
+      },
+    },
   },
 })

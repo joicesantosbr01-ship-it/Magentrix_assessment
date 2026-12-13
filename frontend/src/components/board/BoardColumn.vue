@@ -1,19 +1,35 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, type DeepReadonly } from 'vue'
+import { computed, nextTick, useTemplateRef, watch, type DeepReadonly } from 'vue'
 import TicketCard from './TicketCard.vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useDropList } from '@/composables/useTicketDrag'
 import type { BoardColumn } from '@/stores/board'
 import type { Ticket, TicketStatus } from '@/types/ticket'
+import { isHighlighted as belongsToHighlight } from '@/utils/highlight'
 import { STATUS_LABELS } from '@/utils/labels'
 
 /** One status of the board: its count, its cards, and the place to drop a card to give it this status. */
-const { status, column, cards, isSaving, settlingId = null } = defineProps<{
+const {
+  status,
+  column,
+  cards,
+  isSaving,
+  settlingId = null,
+  collapsible = false,
+  collapsed = false,
+  highlight = null,
+} = defineProps<{
   status: TicketStatus
   column: DeepReadonly<BoardColumn>
   cards: readonly Ticket[]
   isSaving: (id: number) => boolean
   settlingId?: number | null
+  collapsible?: boolean
+  /** Narrowed to its name and count; it still takes a dropped card. */
+  collapsed?: boolean
+  /** Email of the customer whose cards are picked out; the other cards are left as they are. */
+  highlight?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -22,12 +38,18 @@ const emit = defineEmits<{
   delete: [ticket: Ticket]
   loadMore: []
   retry: []
+  toggle: []
 }>()
 
 const list = useTemplateRef<HTMLElement>('list')
-const { isOver, dropIndex } = useDropList(list, () => ({ kind: 'status', status }))
+const { isOver, dropIndex } = useDropList(list, () => status)
 
-const BARS: Record<TicketStatus, string> = { Open: 'bg-open-bar', InProgress: 'bg-progress-bar', Resolved: 'bg-resolved-bar', Closed: 'bg-closed-bar' }
+const BARS: Record<TicketStatus, string> = {
+  Open: 'bg-open-bar',
+  InProgress: 'bg-progress-bar',
+  Resolved: 'bg-resolved-bar',
+  Closed: 'bg-closed-bar',
+}
 const EMPTY: Record<TicketStatus, string> = {
   Open: 'Nothing open',
   InProgress: 'Nothing in progress',
@@ -39,17 +61,77 @@ const headingId = computed(() => `column-${status}`)
 // Tickets waiting out their Undo window are hidden, so they are left out of the count too.
 const count = computed(() => Math.max(0, column.total - (column.ids.length - cards.length)))
 const remaining = computed(() => column.total - column.ids.length)
+const isHighlighted = (ticket: Ticket) => belongsToHighlight(ticket.customerEmail, highlight)
+const highlightedCount = computed(() => cards.filter(isHighlighted).length)
 const loading = computed(() => column.status === 'loading' || column.status === 'idle')
+
+// Collapsing swaps the button that was pressed for the other one; focus follows it.
+const toggle = useTemplateRef<HTMLButtonElement>('toggle')
+watch(
+  () => collapsed,
+  async () => {
+    await nextTick()
+    toggle.value?.focus()
+  },
+)
+const toggleClasses =
+  'flex size-7 shrink-0 items-center justify-center rounded-(--radius-control) text-ink-muted hover:bg-brand-100 hover:text-brand-900'
 </script>
 
 <template>
-  <section :aria-labelledby="headingId" class="flex min-w-0 flex-col gap-2">
+  <section v-if="collapsed" :aria-labelledby="headingId" class="flex flex-col">
+    <div
+      ref="list"
+      :class="[
+        'flex min-h-32 flex-1 flex-col items-center gap-3 rounded-[10px] px-1.5 py-2 outline-2 -outline-offset-2',
+        isOver ? 'bg-brand-100 outline-brand-400' : 'bg-lane outline-transparent',
+      ]"
+    >
+      <button
+        ref="toggle"
+        type="button"
+        data-expand
+        aria-expanded="false"
+        :aria-label="`Expand the ${STATUS_LABELS[status]} column`"
+        :title="`Expand the ${STATUS_LABELS[status]} column`"
+        :class="toggleClasses"
+        @click="emit('toggle')"
+      >
+        <AppIcon name="chevronLeft" :size="16" />
+      </button>
+      <span :class="['size-2.5 rounded-[2px]', BARS[status]]" aria-hidden="true" />
+      <h2 :id="headingId" class="text-lg font-bold text-ink [writing-mode:vertical-rl]">{{ STATUS_LABELS[status] }}</h2>
+      <span v-if="column.status === 'ready'" class="font-display text-lg text-ink-muted tabular-nums">
+        {{ count }}<span class="sr-only"> {{ count === 1 ? 'ticket' : 'tickets' }}</span>
+      </span>
+    </div>
+  </section>
+
+  <section v-else :aria-labelledby="headingId" class="flex min-w-0 flex-col gap-2">
     <header class="flex items-baseline gap-2 px-1">
       <span :class="['size-2.5 self-center rounded-[2px]', BARS[status]]" aria-hidden="true" />
       <h2 :id="headingId" class="text-lg font-bold text-ink">{{ STATUS_LABELS[status] }}</h2>
       <span v-if="column.status === 'ready'" class="font-display text-lg text-ink-muted tabular-nums">
         {{ count }}<span class="sr-only"> {{ count === 1 ? 'ticket' : 'tickets' }}</span>
       </span>
+      <span
+        v-if="highlight && highlightedCount > 0 && column.status === 'ready'"
+        class="self-center rounded-full bg-brand-100 px-2 py-0.5 text-sm font-semibold text-brand-900"
+      >
+        {{ highlightedCount }} highlighted
+      </span>
+      <button
+        v-if="collapsible"
+        ref="toggle"
+        type="button"
+        aria-expanded="true"
+        :aria-label="`Collapse the ${STATUS_LABELS[status]} column`"
+        :title="`Collapse the ${STATUS_LABELS[status]} column`"
+        :class="[toggleClasses, 'ml-auto self-center']"
+        @click="emit('toggle')"
+      >
+        <AppIcon name="chevronRight" :size="16" />
+      </button>
     </header>
 
     <div
@@ -76,6 +158,7 @@ const loading = computed(() => column.status === 'loading' || column.status === 
               :ticket="ticket"
               :saving="isSaving(ticket.id)"
               :settling="settlingId === ticket.id"
+              :highlighted="isHighlighted(ticket)"
               @move="emit('move', ticket, $event)"
               @step="emit('step', ticket, $event)"
               @delete="emit('delete', ticket)"
